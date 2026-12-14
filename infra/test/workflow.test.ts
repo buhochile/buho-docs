@@ -1,0 +1,85 @@
+import { readFileSync } from "fs";
+import { join } from "path";
+
+// Normalised to LF: a Windows checkout (git autocrlf) has CRLF, which the multi-line patterns below would not match.
+const workflow = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "deploy.yml"), "utf8").replace(/\r\n/g, "\n");
+
+describe("deploy workflow", () => {
+  // Text between a "  <key>:" line at two spaces of indentation and the next such key.
+  const block = (name: string, text = workflow) =>
+    text.match(new RegExp(`^  ${name}:\\n((?:    .*\\n|\\s*\\n)*)`, "m"))?.[1] ?? "";
+  const on = workflow.slice(workflow.indexOf("\non:"), workflow.indexOf("\njobs:"));
+  const jobs = workflow.slice(workflow.indexOf("\njobs:"));
+  const testJob = jobs.slice(jobs.indexOf("\n  test:"), jobs.indexOf("\n  deploy:"));
+  const deployJob = jobs.slice(jobs.indexOf("\n  deploy:"));
+  // The trigger lines only, without the comments that explain them.
+  const onWithoutComments = on
+    .split("\n")
+    .filter((l) => !/^\s*#/.test(l))
+    .join("\n");
+
+  it("tests every pull request into main, with no path filter so a required check always reports", () => {
+    const pr = block("pull_request", onWithoutComments);
+    expect(pr).toMatch(/branches:\s*\[main\]/);
+    expect(pr).not.toMatch(/paths/);
+  });
+
+  it("does not deploy on a merge to main yet: the push trigger is added in design step 7", () => {
+    expect(onWithoutComments).not.toMatch(/^\s*push:/m);
+    expect(on).toMatch(/design step 7/i);
+    expect(onWithoutComments).toMatch(/^\s*workflow_dispatch:/m);
+  });
+
+  it("never deploys from a pull request, and keeps the deploy queue off the pull request runs", () => {
+    expect(deployJob).toMatch(/^\s+if:\s*github\.event_name != 'pull_request'/m);
+    expect(deployJob).toMatch(/concurrency:\s*\n\s+group: deploy-prod\s*\n\s+cancel-in-progress: false/);
+    // A workflow-level concurrency group would let a pull request's test run replace a queued deploy.
+    expect(workflow.slice(0, workflow.indexOf("\njobs:"))).not.toMatch(/^concurrency:/m);
+  });
+
+  it("gives the pull request test job read-only access and no AWS sign-in (the repository is public)", () => {
+    expect(testJob).not.toContain("id-token");
+    expect(testJob).not.toContain("configure-aws-credentials");
+    expect(workflow).toMatch(/^permissions:\n  contents: read/m);
+  });
+
+  it("signs in as the deploy role without stored keys", () => {
+    expect(workflow).toContain("role-to-assume: arn:aws:iam::844907194222:role/buho-docs-github-deploy");
+    expect(workflow).toContain("id-token: write");
+    expect(workflow).not.toMatch(/AWS_SECRET_ACCESS_KEY:\s*\$\{\{\s*secrets/);
+  });
+
+  it("refuses to deploy while the snapshot identifier is still the placeholder", () => {
+    expect(workflow).toContain("snapshotIdentifier:[[:space:]]*SNAPSHOT_PLACEHOLDER");
+    expect(workflow).toContain("infra/lib/config.ts");
+  });
+
+  it("waits for a stack operation still in progress, then deploys without asking", () => {
+    expect(deployJob).toContain("--stack-name buho-docs-prod");
+    const waitAt = deployJob.indexOf("describe-stacks");
+    const deployAt = deployJob.indexOf("--require-approval never");
+    expect(waitAt).toBeGreaterThan(-1);
+    expect(deployAt).toBeGreaterThan(waitAt);
+  });
+
+  it("type-checks and tests the infra app before anything else", () => {
+    expect(testJob).toContain("npm ci");
+    expect(testJob).toContain("npx tsc --noEmit");
+    expect(testJob).toContain("npm test");
+    expect(deployJob).toMatch(/needs:\s*test/);
+  });
+
+  it("runs every job on one Node version, and types it with the same major", () => {
+    const versions = [...workflow.matchAll(/^\s*node-version:\s*(\S+)/gm)].map((m) => m[1]);
+    expect(versions).toHaveLength(2);
+    expect(new Set(versions).size).toBe(1);
+    const pkg = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8"));
+    expect(pkg.devDependencies["@types/node"]).toMatch(new RegExp(`^\\^${versions[0]}\\.`));
+  });
+
+  it("pins every action to a commit SHA", () => {
+    const uses = workflow.split("\n").filter((l) => /^\s*-?\s*uses:/.test(l));
+    expect(uses.length).toBeGreaterThan(0);
+    for (const line of uses) expect(line).toMatch(/uses:\s*\S+@[0-9a-f]{40}\b/);
+  });
+});
