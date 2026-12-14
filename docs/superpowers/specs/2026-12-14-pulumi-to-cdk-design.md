@@ -1,7 +1,7 @@
 # Pulumi to AWS CDK: buho-docs (Docmost)
 
 Date: 2026-12-14
-Status: draft, awaiting approval
+Status: approved by Dan on 2026-12-14
 
 ## Why
 
