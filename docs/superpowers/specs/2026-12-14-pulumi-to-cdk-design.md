@@ -356,12 +356,36 @@ at the time. Until step 7, deploys run from a laptop on the migration branch.
 9. **Update the libraries**, once the above is done. Two separate changes:
    - The `infra/` npm dependencies, with tests passing and a `cdk diff`
      showing no resource changes.
-   - The app. It is a fork of Docmost 0.4.1 and upstream has moved far
-     ahead. Catching up means merging upstream into the fork and running its
-     database migrations, which cannot be undone. That is its own project
-     with its own design, a rehearsal on a database copy, and a
-     snapshot-before-deploy step like the one buho-analytics has. This
-     document only records that it is next.
+   - The app. It is a fork of Docmost and upstream has moved far ahead.
+     Catching up is its own project with its own design; this document only
+     records that it is next, and what was found on 2026-12-14 (read-only
+     comparison with `https://github.com/docmost/docmost.git`, which the
+     local checkout has as the remote `upstream`):
+     - Fork point: upstream commit `978fadd6` of 2024-10-26, version 0.4.1.
+       Upstream is at 0.98.1, 1,067 commits ahead. The fork has 20 commits
+       of its own.
+     - Most of the fork's commits are `deployment/`, which step 7 deletes.
+       Its changes to the app are six client files (app name, some Spanish
+       text): `apps/client/index.html`, `app-header.tsx`, `home-tabs.tsx`,
+       `space-grid.tsx`, `space-home-tabs.tsx` and
+       `apps/client/src/lib/config.ts`. Besides those: small edits to
+       `Dockerfile`, `docker-compose.yml`, `package.json`,
+       `pnpm-workspace.yaml`, the lockfile, `README.md`, and a new `.nvmrc`.
+     - Suggested route (my call, for that design to confirm): start from the
+       upstream release and re-apply the fork's few edits on top, rather
+       than merging 1,067 commits into the old code. `infra/` exists only in
+       the fork, so it should not conflict.
+     - Database: the fork has 14 migrations, upstream 70. The app migrates
+       on every start, so the first start of the new version applies 56
+       migrations to production data, and they cannot be undone. So:
+       rehearse on a database restored from a snapshot, and add a
+       snapshot-before-deploy step like the one buho-analytics has.
+       Rollback is a restore from that snapshot.
+     - Not checked: whether a jump of this size migrates cleanly; new or
+       changed required environment variables; whether 512 MB is still
+       enough; the Node version the newer Dockerfile needs; and upstream's
+       git submodule (`.gitmodules`), including what it contains and under
+       what licence.
 
 ### Differences from today (my calls)
 
