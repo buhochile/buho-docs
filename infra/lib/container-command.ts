@@ -10,7 +10,7 @@
  * without punctuation (infra/lib/database.ts): it goes into a URL, and the app expands `$` in environment values.
  */
 const SCRIPT = [
-  'export DATABASE_URL="postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}"',
+  'export DATABASE_URL="postgresql://$DB_USER:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_NAME"',
   "exec pnpm start",
 ].join("\n");
 
