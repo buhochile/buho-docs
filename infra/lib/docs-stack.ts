@@ -2,7 +2,9 @@ import { Annotations, Stack, StackProps } from "aws-cdk-lib";
 import * as ec2 from "aws-cdk-lib/aws-ec2";
 import { Construct } from "constructs";
 import { DocsConfig, SNAPSHOT_PLACEHOLDER } from "./config";
+import { Cache } from "./cache";
 import { Database } from "./database";
+import { Storage } from "./storage";
 
 export interface DocsStackProps extends StackProps {
   config: DocsConfig;
@@ -11,6 +13,8 @@ export interface DocsStackProps extends StackProps {
 export class DocsStack extends Stack {
   public readonly vpc: ec2.IVpc;
   public readonly database: Database;
+  public readonly cache: Cache;
+  public readonly storage: Storage;
 
   constructor(scope: Construct, id: string, props: DocsStackProps) {
     super(scope, id, props);
@@ -29,5 +33,7 @@ export class DocsStack extends Stack {
     this.vpc = ec2.Vpc.fromLookup(this, "Vpc", { vpcId: config.vpcId });
 
     this.database = new Database(this, "Database", { config, vpc: this.vpc });
+    this.cache = new Cache(this, "Cache", { config, vpc: this.vpc });
+    this.storage = new Storage(this, "Storage");
   }
 }
