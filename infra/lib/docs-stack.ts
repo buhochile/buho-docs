@@ -1,5 +1,5 @@
 import { join } from "path";
-import { Annotations, Duration, IgnoreMode, RemovalPolicy, Stack, StackProps } from "aws-cdk-lib";
+import { Annotations, CfnOutput, Duration, IgnoreMode, RemovalPolicy, Stack, StackProps, Tags } from "aws-cdk-lib";
 import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as ecrAssets from "aws-cdk-lib/aws-ecr-assets";
 import * as ec2 from "aws-cdk-lib/aws-ec2";
@@ -16,6 +16,7 @@ import { Cache } from "./cache";
 import { DocsConfig, SNAPSHOT_PLACEHOLDER } from "./config";
 import { DATABASE_URL_COMMAND } from "./container-command";
 import { Database } from "./database";
+import { createDeployRole } from "./deploy-role";
 import { SECRETS, parameterName } from "./secrets";
 import { Storage } from "./storage";
 
@@ -244,5 +245,22 @@ export class DocsStack extends Stack {
         target,
       });
     }
+
+    const deployRole = createDeployRole(this, { config, account: this.account, region: this.region });
+
+    Tags.of(this).add("Project", config.project);
+    Tags.of(this).add("Environment", config.environment);
+    Tags.of(this).add("ManagedBy", "CDK");
+
+    // Until DNS is cut over the live name still belongs to the old stack, so the URL to check is the rehearsal one.
+    new CfnOutput(this, "ServiceUrl", { value: `https://${config.dnsCutover ? this.hostname : this.rehearsalHostname}` });
+    new CfnOutput(this, "LoadBalancerDnsName", { value: this.alb.loadBalancerDnsName });
+    new CfnOutput(this, "ClusterName", { value: this.cluster.clusterName });
+    new CfnOutput(this, "ServiceName", { value: this.service.serviceName });
+    new CfnOutput(this, "LogGroupName", { value: this.logGroup.logGroupName });
+    new CfnOutput(this, "DatabaseEndpoint", { value: this.database.instance.dbInstanceEndpointAddress });
+    new CfnOutput(this, "DatabaseSecretArn", { value: this.database.secret.secretArn });
+    new CfnOutput(this, "BucketName", { value: this.storage.bucket.bucketName });
+    new CfnOutput(this, "GithubDeployRoleArn", { value: deployRole.roleArn });
   }
 }
