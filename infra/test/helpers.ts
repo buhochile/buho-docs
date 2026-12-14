@@ -1,6 +1,11 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import { Template } from "aws-cdk-lib/assertions";
 import { createApp } from "../lib/app";
 import { DocsConfig, prodConfig } from "../lib/config";
+
+/** The committed VPC lookup result, so tests see the real default VPC instead of CDK's dummy one. */
+const vpcContext = JSON.parse(readFileSync(join(__dirname, "..", "cdk.context.json"), "utf8"));
 
 export const STACK_NAME = "buho-docs-prod";
 
@@ -12,7 +17,7 @@ export function synthStack(overrides: Partial<DocsConfig> = {}, context: Record<
   // prodConfig holds the placeholder; tests use a real-looking identifier unless they ask for another.
   const config: DocsConfig = { ...prodConfig, snapshotIdentifier: TEST_SNAPSHOT, ...overrides };
   const { app, stack } = createApp(config, {
-    context: { "aws:cdk:disable-asset-staging": true, "aws:cdk:bundling-stacks": [], ...context },
+    context: { ...vpcContext, "aws:cdk:disable-asset-staging": true, "aws:cdk:bundling-stacks": [], ...context },
   });
   return { app, stack, template: Template.fromStack(stack) };
 }
