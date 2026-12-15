@@ -34,8 +34,8 @@ describe("prodConfig", () => {
     });
   });
 
-  it("starts in rehearsal mode with the placeholder snapshot, nothing live, desired count 1", () => {
-    expect(prodConfig.snapshotIdentifier).toBe(SNAPSHOT_PLACEHOLDER);
+  it("is in rehearsal mode on the encrypted rehearsal snapshot copy, nothing live, desired count 1", () => {
+    expect(prodConfig.snapshotIdentifier).toBe("buho-docs-rehearsal-20261215-1955-enc");
     expect(prodConfig.databaseMode).toBe("rehearsal");
     expect(prodConfig.dnsCutover).toBe(false);
     expect(prodConfig.desiredCount).toBe(1);

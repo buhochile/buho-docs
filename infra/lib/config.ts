@@ -104,7 +104,7 @@ export const prodConfig: DocsConfig = {
   dbInstanceClass: "t3.micro",
   dbStorageGb: 20,
   dbEngineVersion: "16.13",
-  snapshotIdentifier: SNAPSHOT_PLACEHOLDER,
+  snapshotIdentifier: "buho-docs-rehearsal-20261215-1955-enc",
   databaseMode: "rehearsal",
   dnsCutover: false,
   redis: { nodeType: "cache.t3.micro", engineVersion: "7.1", port: 6379 },
