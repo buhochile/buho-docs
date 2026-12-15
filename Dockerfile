@@ -9,6 +9,9 @@ COPY . .
 
 RUN npm install -g pnpm
 RUN pnpm install --frozen-lockfile
+# The server imports @docmost/editor-ext but Nx has no dependency edge for it, so building it first
+# avoids a race in `pnpm build` where the server compiles before editor-ext/dist exists.
+RUN pnpm editor-ext:build
 RUN pnpm build
 
 FROM base AS installer
