@@ -70,7 +70,7 @@ Non-secret settings are in `infra/lib/config.ts`. There are no secrets in the re
   `DatabaseSecretArn`) and ECS injects it as `DB_PASSWORD` when a task starts. Nobody needs to read it.
   The container's start command builds `DATABASE_URL` from `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`
   and `DB_NAME` and then starts the app, so the connection string with the password is never stored
-  anywhere (the generated password has no punctuation, so it needs no URL escaping).
+  anywhere (the generated password is letters, digits and underscores, so it needs no URL escaping).
 - `APP_SECRET` and `SMTP_PASSWORD` are SSM SecureString parameters `/buho-docs/prod/APP_SECRET` and
   `/buho-docs/prod/SMTP_PASSWORD`. The stack refers to them by name; it never holds a value. The
   `copy-secrets` script (step 1) creates them from the live task definition without printing anything.

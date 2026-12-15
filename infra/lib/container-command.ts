@@ -7,7 +7,8 @@
  * process, so signals and exit codes reach ECS as before.
  *
  * Needs DB_USER, DB_PASSWORD, DB_HOST, DB_PORT and DB_NAME in the environment. The password is generated
- * without punctuation (infra/lib/database.ts): it goes into a URL, and the app expands `$` in environment values.
+ * from letters, digits and underscores only (infra/lib/database.ts): it goes into a URL, and the app expands `$`
+ * in environment values.
  */
 const SCRIPT = [
   'export DATABASE_URL="postgresql://$DB_USER:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_NAME"',

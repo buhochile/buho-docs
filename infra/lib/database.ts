@@ -10,15 +10,21 @@ export interface DatabaseProps {
   vpc: ec2.IVpc;
 }
 
-/** Every ASCII punctuation character and the space: the generated password is letters and digits only. */
-const PASSWORD_EXCLUDED_CHARACTERS = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ ";
+/**
+ * Every ASCII punctuation character except the underscore, and the space: the generated password is letters,
+ * digits and underscores. The underscore must stay: Secrets Manager requires one character of each included
+ * type, so excluding all punctuation fails with "All characters of the desired type have been excluded".
+ * An underscore needs no escaping in a URL, in the shell command or in an RDS master password.
+ */
+const PASSWORD_EXCLUDED_CHARACTERS = "!\"#$%&'()*+,-./:;<=>?@[\\]^`{|}~ ";
 
 /**
  * Docmost's Postgres database, restored from the encrypted snapshot copy named in the config.
  * Encryption is inherited from the snapshot (CloudFormation refuses to set it on a restore), so the
  * snapshot script makes an encrypted copy and the deploy guide checks StorageEncrypted afterwards.
- * The password is generated into Secrets Manager; nobody handles it. It has no punctuation because the
- * container command puts it inside a connection URL, and the app expands `$` in environment values.
+ * The password is generated into Secrets Manager; nobody handles it. It has only letters, digits and
+ * underscores because the container command puts it inside a connection URL, and the app expands `$` in
+ * environment values.
  */
 export class Database extends Construct {
   public readonly instance: rds.DatabaseInstanceFromSnapshot;

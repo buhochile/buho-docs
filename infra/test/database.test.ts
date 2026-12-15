@@ -95,11 +95,17 @@ describe("database", () => {
     expect(typeof db.Properties.MasterUserPassword).not.toBe("string");
   });
 
-  it("generates a password with no punctuation, so it is safe inside a DATABASE_URL", () => {
+  it("generates a password of letters, digits and underscores only, so it is safe inside a DATABASE_URL", () => {
     const { template } = synthStack(FINAL);
     const [secret] = Object.values(template.findResources("AWS::SecretsManager::Secret"));
-    const excluded: string = secret.Properties.GenerateSecretString.ExcludeCharacters;
-    for (const ch of "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ ") expect(excluded).toContain(ch);
+    const generate = secret.Properties.GenerateSecretString;
+    const excluded: string = generate.ExcludeCharacters;
+    // Every other punctuation character and the space is excluded; the underscore is URL-safe and stays.
+    for (const ch of "!\"#$%&'()*+,-./:;<=>?@[\\]^`{|}~ ") expect(excluded).toContain(ch);
+    // Secrets Manager requires one character of each included type: excluding the whole punctuation type
+    // ("All characters of the desired type have been excluded") makes the secret fail to create.
+    expect(excluded).not.toContain("_");
+    expect(generate.ExcludePunctuation).not.toBe(true);
   });
 
   it("places the database in the default VPC's public subnets only, across at least two zones", () => {
