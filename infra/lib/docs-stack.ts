@@ -36,6 +36,14 @@ export const IMAGE_EXCLUDES: string[] = [
   "docs",
   ".github",
   "cdk.out",
+  // Root files the build never reads. Any change to a file left in the context changes the image hash and
+  // restarts the task (a minute or more of downtime), so a README or LICENSE edit must not be one.
+  "README.md",
+  "LICENSE",
+  ".env.example",
+  "docker-compose.yml",
+  ".nvmrc",
+  ".gitignore",
   "**/node_modules",
   "**/dist",
 ];

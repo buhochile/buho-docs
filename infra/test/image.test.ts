@@ -51,6 +51,10 @@ describe("image excludes", () => {
     write(".github/workflows/deploy.yml", "changed");
     write("deployment/index.ts", "changed");
     write("cdk.out/manifest.json", "changed");
+    // Root files the image build never reads: editing one must not restart production.
+    for (const rootFile of ["README.md", "LICENSE", ".env.example", "docker-compose.yml", ".nvmrc", ".gitignore"]) {
+      write(rootFile, "changed");
+    }
     write("node_modules/pkg/index.js", "changed");
     write("apps/client/node_modules/pkg/index.js", "changed");
     write("apps/server/dist/main.js", "changed");
@@ -63,6 +67,15 @@ describe("image excludes", () => {
     write("apps/client/docs/page.ts", "v1");
     write("packages/editor-ext/infra/x.ts", "v1");
     expect(hash()).not.toBe(before);
+  });
+
+  it("still rebuilds when a root file the build does read changes", () => {
+    for (const rootFile of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "nx.json", ".npmrc"]) {
+      write(rootFile, "v1");
+      const before = hash();
+      write(rootFile, "v2");
+      expect(hash()).not.toBe(before);
+    }
   });
 
   it("changes the image hash when the app or the Dockerfile changes", () => {
