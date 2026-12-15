@@ -5,6 +5,9 @@ FROM base AS builder
 
 WORKDIR /app
 
+# The Nx daemon cannot start in a container build and its failure surfaces as a project graph error.
+ENV NX_DAEMON=false
+
 COPY . .
 
 RUN npm install -g pnpm
