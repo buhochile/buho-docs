@@ -60,8 +60,10 @@ starting the new one, so an image hash change means a minute or more of downtime
 does not read is excluded from the context (`IMAGE_EXCLUDES` in `infra/lib/docs-stack.ts`), so editing
 `infra/`, `docs/`, `.github/`, `deployment/`, the README, LICENSE, `.env.example`, `docker-compose.yml`,
 `.nvmrc` or `.gitignore` does not change it. Any other file (the app, `package.json`, the lockfile, `nx.json`,
-`.npmrc`, `patches/`, the `Dockerfile`) does. Changing the exclude list itself changes the hash, so it is done
-once, before the first deploy. Re-run `npx cdk diff` after the last edit and before any merge, and read an
+`.npmrc`, `patches/`, the `Dockerfile`) does. The hash covers the files left in the context, not the exclude
+patterns themselves: excluding a file that exists changes it (so the list was settled before the first
+deploy), dropping an entry that matches no file does not. `.dockerignore` is a file in the context, so editing
+it restarts the task too. Re-run `npx cdk diff` after the last edit and before any merge, and read an
 `AWS::ECS::TaskDefinition` change in it as "production restarts".
 
 Non-secret settings are in `infra/lib/config.ts`. There are no secrets in the repo:
@@ -493,11 +495,30 @@ requests only, the `test` check required, no force pushes, no deletion. Without 
   `LICENSE`, `.env.example`, `docker-compose.yml`, `.nvmrc` and `.gitignore`, and every
   `node_modules`/`dist` (root-anchored, so a nested app folder with one of those names is still included).
   Decided before the first deploy so that a documentation edit never restarts production.
+- The repo `Dockerfile` got two small fixes while rehearsing, because the image did not build on a clean
+  machine: `RUN pnpm editor-ext:build` before `pnpm build` (the server imports `@docmost/editor-ext` but Nx has
+  no dependency edge between them, so the two builds raced) and `ENV NX_DAEMON=false` (the Nx daemon cannot
+  start in a container build and its failure surfaced as "Cannot read properties of undefined (reading
+  'split')"). Nothing else in the app or the Dockerfile changed.
+- The generated database password uses letters, digits and underscores. Excluding all punctuation failed the
+  first deploy ("All characters of the desired type have been excluded": Secrets Manager needs one character
+  of each included type).
 
-## Not verified before the first deploy
+## What the rehearsal has shown (2026-12-15) and what it has not
 
-These could not be checked without writing to AWS or running the real thing, so the rehearsal is where they
-get checked: the image building in Docker and the app starting with the assembled `DATABASE_URL` inside the
-real image; the certificate validating (`docs.buhochile.com` through the existing CNAME); the restored
-database actually being encrypted; `cdk diff` against AWS; a real run of `copy-secrets` and `snapshot`; the
-workflow on a real GitHub runner; live collaboration and uploads through the task role.
+Checked for real: the image builds in Docker and the app starts with the assembled `DATABASE_URL`
+(`https://docs-next.buhochile.com/api/health` returns 200 with database and Redis up); the certificate for
+`docs.buhochile.com` and `docs-next` was issued through the existing CNAME; the restored database is encrypted,
+private, with 7 days of backups (`True False 7 False`); `cdk diff` and `cdk deploy` against AWS; `copy-secrets`;
+the file copy (39 objects, 4,201,802 bytes, identical to the old bucket). Timings: the stack took about 16
+minutes, of which the database restore was 13 and the certificate 2.5; the 4.5 hours the CDK reports for that
+deploy is a laptop that slept.
+
+Not checked yet: signing in and editing on `docs-next` (Dan, step 1 point 8), live collaboration and uploads
+through the task role, whether `APP_URL=https://docs.buhochile.com` misbehaves on the `docs-next` name, the
+workflow on a real GitHub runner.
+
+`npm run snapshot` made the snapshots but then hung in its wait after the snapshot was `available` (twice), so
+step 1's encrypted copy was made with `aws rds copy-db-snapshot --kms-key-id alias/aws/rds` and checked by hand.
+Until that is fixed, run the final snapshot at cutover the same way, or watch it with
+`aws rds describe-db-snapshots` and stop the script once the copy is `available`.
