@@ -82,9 +82,16 @@ curl -s -o /dev/null -w '%{http_code}\n' https://docs.buhochile.com/api/health  
 Do it by hand, not with `npm run snapshot`: the script hung twice after the snapshot was `available`.
 
 The block has no `set -e` and no `&&` between lines (do not add `set -e` to an interactive shell: a failure
-can close the session). **If a `wait` line fails or times out (30 minutes), do not run the `copy-db-snapshot`
-line after it.** Poll `aws rds describe-db-snapshots --db-snapshot-identifier $SNAP --query
-"DBSnapshots[0].Status" --output text` until it says `available`, then carry on with the next line.
+can close the session). **If a `wait` line fails or times out (30 minutes), do not run the line after it.**
+Poll the snapshot that `wait` was for until it says `available`, then carry on:
+
+```bash
+aws rds describe-db-snapshots --db-snapshot-identifier $SNAP --query "DBSnapshots[0].Status" --output text
+```
+
+- First `wait` (on `$SNAP`): poll `$SNAP`, and only then run `copy-db-snapshot`.
+- Second `wait` (on `$SNAP-enc`): poll `$SNAP-enc` instead (same command with `$SNAP-enc`), and only then
+  run the `describe-db-snapshots` check and the final `echo`.
 
 ```bash
 SNAP=buho-docs-final-$(date -u +%Y%m%d-%H%M)
