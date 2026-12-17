@@ -34,11 +34,11 @@ describe("prodConfig", () => {
     });
   });
 
-  it("is in rehearsal mode on the encrypted rehearsal snapshot copy, nothing live, parked at desired count 0", () => {
-    expect(prodConfig.snapshotIdentifier).toBe("buho-docs-rehearsal-20261215-1955-enc");
-    expect(prodConfig.databaseMode).toBe("rehearsal");
-    expect(prodConfig.dnsCutover).toBe(false);
-    expect(prodConfig.desiredCount).toBe(0);
+  it("is in final mode on the encrypted final snapshot copy, live name on, one task", () => {
+    expect(prodConfig.snapshotIdentifier).toBe("buho-docs-final-20261217-1533-enc");
+    expect(prodConfig.databaseMode).toBe("final");
+    expect(prodConfig.dnsCutover).toBe(true);
+    expect(prodConfig.desiredCount).toBe(1);
   });
 
   it("holds a placeholder or a valid RDS snapshot identifier", () => {

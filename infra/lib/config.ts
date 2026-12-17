@@ -96,7 +96,7 @@ export const prodConfig: DocsConfig = {
   containerPort: 3000,
   cpu: 256,
   memory: 512,
-  desiredCount: 0, // parked after the rehearsal (migration step 2); cutover sets it back to 1
+  desiredCount: 1,
   logRetentionDays: 30,
   dbName: "docmost",
   dbUser: "docmost",
@@ -104,9 +104,9 @@ export const prodConfig: DocsConfig = {
   dbInstanceClass: "t3.micro",
   dbStorageGb: 20,
   dbEngineVersion: "16.13",
-  snapshotIdentifier: "buho-docs-rehearsal-20261215-1955-enc",
-  databaseMode: "rehearsal",
-  dnsCutover: false,
+  snapshotIdentifier: "buho-docs-final-20261217-1533-enc",
+  databaseMode: "final",
+  dnsCutover: true,
   redis: { nodeType: "cache.t3.micro", engineVersion: "7.1", port: 6379 },
   appEnv: {
     // Fixes the links in invitation and password-reset emails (the old value had no scheme). Used by the
