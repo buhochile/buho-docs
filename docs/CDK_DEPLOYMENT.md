@@ -32,7 +32,8 @@ isolating); the old stack's own VPC and its NAT gateway are not recreated.
 > - **Step 7 (clean up):** deploy on merge is on (PR 8). Dropping `docs-next`, deleting `deployment/` and the
 >   README update are in a pull request that deploys when merged (it replaces the certificate and deletes the
 >   `docs-next` record).
-> - **Open:** step 8 (rotate exposed secrets), step 9 (library updates). Also open, Dan decides on each: leftovers that
+> - **Open:** step 8 (rotate exposed secrets, skipped for now on Dan's word), step 9 second half (the app; draft
+>   design written, waiting for Dan's licence decision). Also open, Dan decides on each: leftovers that
 >   were never in Pulumi (IAM user `buho-docs-prod` with an active key, role `buho-docs-task-role-prod-6fd03f1`,
 >   ECR repository `buho-docs-repo-prod-c9c6dcb`, DB subnet group `buho-docs-db-subnet-prod-3e0e69a`, bucket
 >   `buho-docs-storage-prod-48e0e4e`).
@@ -484,10 +485,12 @@ S3 IAM user's key is gone with the old stack (step 6).
 
 ### 9. Update the libraries (a separate project)
 
-The `infra/` npm dependencies: with tests passing and a `cdk diff` showing no resource changes. The app is a
-fork of Docmost 0.4.1; upstream is far ahead (about 1,000 commits, 56 more migrations that cannot be
-undone). Catching up is its own project with its own design; the findings are in the design document, step 9.
-It would need a rehearsal on a restored snapshot and a snapshot-before-deploy step. Not started.
+The `infra/` npm dependencies: updated in PR 10 (tests passing, `cdk diff` showing no differences).
+
+The app is a fork of Docmost 0.4.1; upstream is far ahead (about 1,070 commits, 54 more migrations that cannot
+be undone). Catching up is its own project. The draft design, with a **licence question that comes first**
+(recent releases contain code under a separate enterprise licence), the route, the rehearsal and the rollback, is
+`docs/superpowers/specs/2026-12-17-docmost-catch-up-design.md`. Nothing is built or decided; it waits for Dan.
 
 ## Automatic deploys from main
 

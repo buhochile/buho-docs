@@ -1,0 +1,122 @@
+# Catching up with upstream Docmost: buho-docs
+
+Date: 2026-12-17
+Status: **draft for Dan. Nothing here is decided, and nothing has been built or rehearsed.**
+Follows step 9 of `2026-12-14-pulumi-to-cdk-design.md` (its first half, the `infra/` npm dependencies, is
+PR 10).
+
+All facts below come from a read-only comparison of this repository with `https://github.com/docmost/docmost.git`
+(remote `upstream`, fetched 2026-12-17), unless a line says it was not checked.
+
+## The decision that comes first: a licence
+
+Since upstream v0.9.0 the repository contains directories under a separate **Docmost Enterprise Edition
+licence**, not the AGPL that covers the rest:
+
+- `apps/client/src/ee` (655 files in v0.98.1), `packages/ee`, and `apps/server/src/ee`, which is a git
+  submodule of `https://github.com/docmost/ee`. That repository is **private** (`git ls-remote` answers
+  "Repository not found"), so a build from this repo has an empty `apps/server/src/ee`; the server code
+  loads it only if it exists (`app.module.ts` does `require('./ee/ee.module')` in a guard).
+- The licence text (`apps/client/src/ee/LICENSE`) says the software "may only be used in production" under the
+  Docmost Subscription Terms with "a valid Docmost Enterprise Edition subscription for the correct number of
+  user seats", and forbids copying or distributing it, except for development and testing. The upstream
+  README says the same for the three directories.
+- The fork today has none of this: v0.4.1 and every release up to **v0.8.4 (2025-02-27)** have no `ee`
+  directory at all.
+
+So taking a recent release puts 655+ files under that licence into this repository and into the production
+image. I cannot judge what that means for a company deploying the open-source edition; **that is Dan's call,
+and probably one for whoever handles the company's licences.** The options:
+
+| Option | What it means | Cost |
+| --- | --- | --- |
+| A. Latest release, keep `ee` in | Same files as upstream's published image | Needs a licence decision |
+| B. Latest release, strip the three `ee` directories | AGPL core only | Unknown: the client may not build without them. Not tried. Every upstream update needs the strip redone |
+| C. Stop at v0.8.4 | Last release without any `ee` code; 1 more migration than today (15 vs 14) | About 22 months behind: no fixes or features since Feb 2025 |
+| D. Stay on 0.4.1 | Nothing changes | Falls further behind; the same exposure as today |
+
+Recommendation: decide A, B, C or D before anything else. C is the cheapest safe step if the licence
+question cannot be answered soon: it removes the 14-month gap without the licence problem, but it is a
+dead end, not a catch-up.
+
+## What was found
+
+- **Fork point:** upstream `978fadd6` (2024-10-26), v0.4.1. Upstream v0.98.1 is **1,072 commits ahead**
+  (the number in the 2026-12-14 note was 1,067; upstream moved).
+- **The fork's own changes to the app are tiny:** 24 changed lines across six client files (app name, some
+  Spanish text): `apps/client/index.html`, `app-header.tsx`, `home-tabs.tsx`, `space-grid.tsx`,
+  `space-home-tabs.tsx`, `apps/client/src/lib/config.ts`. All six still exist upstream, but each has had 3 to 17
+  upstream commits since, so expect small conflicts. Besides those: three Dockerfile edits (the image label,
+  `NX_DAEMON=false`, `pnpm editor-ext:build` before the full build), `docker-compose.yml`, `package.json`,
+  `pnpm-workspace.yaml`, `.nvmrc`, and `infra/`, which exists only in the fork.
+- **Suggested route (unchanged from 2026-12-14):** start from the chosen upstream release and re-apply the
+  fork's edits on top, rather than merging 1,000 commits into old code. `infra/` and `docs/` do not exist
+  upstream and cannot conflict.
+- **Database:** 14 migrations today; v0.98.1 has 68. The app migrates on every start, so the first start of
+  the new version applies about 54 migrations to production data, and they cannot be undone. The migrations
+  create two PostgreSQL extensions, `unaccent` (first in v0.22.0) and `pg_trgm`, that today's database has never
+  had. Both are standard extensions that RDS PostgreSQL 16 supports (I did not try creating them on this
+  instance, and whether the app's database user is allowed to is **not checked**). Whether the whole jump
+  applies cleanly to this data is also **not checked**; only a rehearsal shows that.
+- **Runtime:**
+  - Upstream's Dockerfile is on `node:26-slim` and `pnpm 12.21.0`. The fork's is on `node:21-alpine`. The
+    build runs on the GitHub runner (CDK builds the image there), so a newer Node needs no change to AWS, but
+    the image changes from Alpine to Debian slim, and the `docker-compose.yml` upstream now suggests
+    PostgreSQL 18 and Redis 8. **Production is PostgreSQL 16 and Redis 7.1, and whether 0.98.x accepts
+    them is not checked** (I searched the migrations only for extensions, not for PostgreSQL 17 or 18
+    features).
+  - **Redis eviction policy:** upstream's compose starts Redis with `--maxmemory-policy noeviction`. The
+    stack's ElastiCache uses the default parameter group (no custom one in `infra/lib`), whose default policy
+    is `volatile-lru`. The job queue (BullMQ) library asks for `noeviction`. That would be a small stack
+    change (a custom parameter group for the cache). Not checked whether it
+    matters for this small workload, but it is cheap to do.
+  - **Memory:** the task has 512 MB. Whether v0.98.x runs in that (it has far more features than 0.4.1) is **not checked**; the rehearsal measures it. The task size is one line in `infra/lib/config.ts`.
+- **Environment variables:** the server reads many new variables (AI, Azure storage, Gotenberg, Stripe,
+  ClickHouse, search driver and so on). I found nothing the open-source server **requires** that the stack
+  does not already set (the validation file only names the AI keys, and only for AI use), but the list was
+  read from the code, not run. The rehearsal shows it.
+- **Patches:** upstream applies five pnpm patches (`patches/`); the new Dockerfile copies them. Nothing for
+  us to do beyond taking the upstream Dockerfile.
+
+## Proposed route (after the licence decision)
+
+1. **Branch from the chosen upstream tag** (`git switch -c catch-up/v0.x upstream tag`), then bring over:
+   the six client edits, the three Dockerfile edits (re-check each is still needed; the Nx and `editor-ext`
+   ones may be fixed upstream), `.nvmrc` if still useful, `infra/`, `docs/`, `.github/`, `deployment/` is
+   already gone. Keep `README.md` and `docker-compose.yml` as upstream has them unless a fork edit still matters.
+2. **Build the image locally** and in CI. Fix what breaks. No AWS yet.
+3. **Rehearse on a copy of production.** This needs Dan's go-ahead because it writes to AWS: restore the
+   latest snapshot to a throwaway instance (the encrypted final copy, as in the cutover rehearsal), run the
+   new image against it with a separate task or a temporary second stack, watch the 54 migrations apply,
+   click through the app (sign in, open and edit pages, attachments, search, live editing), watch memory. Then
+   delete the rehearsal resources.
+4. **Add a snapshot-before-deploy step** to `.github/workflows/deploy.yml`: a manual RDS snapshot with a
+   fixed naming scheme before `cdk deploy`, so a failed catch-up can be undone by a restore. This needs the
+   deploy role to be allowed `rds:CreateDBSnapshot` and `rds:DescribeDBSnapshots` on this instance
+   (`infra/lib/deploy-role.ts`). Without it, rollback of the migrations means restoring from the nightly
+   backup and losing the day's edits. (buho-analytics has a comparable step.)
+5. **Deploy on a quiet evening**, announced the way the cutover was. Deploy-on-merge means the merge is the
+   deploy, so the catch-up PR should say so loudly, as PR 9 did. Expect the first start to take several
+   minutes while migrating; the health-check grace period is 120 s and the circuit breaker is on, so the
+   grace period probably needs raising for that one deploy (a config line). **If the migration outlasts
+   the grace period, ECS kills the task mid-migration; that case must be rehearsed.**
+6. **Rollback:** stop the service (`desiredCount: 0`), restore the pre-deploy snapshot to a new instance,
+   point the config at it (changing `snapshotIdentifier` replaces the database, per the guide), redeploy the old
+   image. Rehearse this once too.
+
+## Not done / not checked
+
+- Nothing was built, run or rehearsed. No AWS resource was touched for this document.
+- Not checked: whether the 54-migration jump applies cleanly; PostgreSQL 16 and Redis 7.1 support in 0.98.x;
+  memory at 512 MB; whether the client builds without the `ee` directories (option B); the fork's own
+  behaviour changes in the six client files after rebasing (needs a look in a browser); the full list of
+  breaking changes in upstream's release notes (not read: 62 tagged releases).
+- The licence reading above is mine, from the licence text and README in the repository. It is not legal advice.
+
+## What I need from Dan
+
+1. The licence decision (A, B, C or D above).
+2. If A, B or C: a go-ahead for the rehearsal (restoring a snapshot into a throwaway instance and running a
+   second task against it). It costs a few hours of a `db.t3.micro` and a Fargate task.
+3. Whether to start now or after the quarter's busiest weeks; the deploy is a planned outage of several
+   minutes either way.
