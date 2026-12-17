@@ -72,7 +72,10 @@ describe("deploy workflow", () => {
     expect(snap).toContain("--output json | jq -r '.[]' | head -n -10");
     const listing = snap.slice(snap.indexOf("aws rds describe-db-snapshots"), snap.indexOf("for s in"));
     expect(listing).not.toContain("--output text");
-    expect(snap).toContain('grep -vxF "$snap"');
+    expect(snap).toContain('grep -vxF -e "$snap" -e "$keep"');
+    // The snapshot the config restores from (what a rollback points at) is never pruned either.
+    expect(snap).toContain("infra/lib/config.ts");
+    expect(snap).toContain("snapshotIdentifier");
     expect(snap).toContain("starts_with(DBSnapshotIdentifier, 'buho-docs-predeploy-')");
   });
 

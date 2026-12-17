@@ -515,13 +515,14 @@ operation still in progress, **takes a database snapshot** and waits for it to b
 cannot be taken, nothing is deployed. The newest 10 are kept; older ones with that prefix are deleted by the same
 step (the deploy role may delete only that prefix, never the final, safety or automated snapshots). It costs a few
 minutes per deploy. **To roll back a deploy that changed the database** (a newer app version migrates it in ways
-that cannot be undone): first stop the service so nothing writes (`aws ecs update-service --desired-count 0`),
+that cannot be undone): first stop the service so nothing writes (`aws ecs update-service --cluster "$CL" --service "$SVC" --desired-count 0`, with the
+`ClusterName` and `ServiceName` stack outputs as in the cutover commands earlier in this guide),
 then in one change set `snapshotIdentifier` in `infra/lib/config.ts` to that snapshot, set `desiredCount: 1` in the
 same file (the stack applies it to the service, so it would otherwise stay at 0), put the old image back
 (revert the app commit) and deploy. CDK itself restores a new database from the snapshot (that is what
 `snapshotIdentifier` does, and it replaces the database as described under the settings table above); do not
-restore an instance by hand, the stack would not adopt it and it would only cost money. Edits saved after the
-snapshot are lost. Rehearse it before relying on it.
+restore an instance by hand, the stack would not adopt it and it would only cost money. The deploy step never prunes the
+snapshot named in `snapshotIdentifier`. Edits saved after the snapshot are lost. Rehearse it before relying on it.
 
 **Branch protection on `main`: none, as of 2026-12-14** (no protection rule, no ruleset; the repository is
 **public**). Deploy-on-merge is on, so Dan decides what to require. A sensible minimum: pull

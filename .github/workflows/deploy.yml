@@ -176,10 +176,13 @@ jobs:
           # Keep the newest 10. A failure here only leaves old snapshots behind, so it must not stop the deploy.
           # JSON output, not text: the CLI paginates, and for text it runs the query once per page, which would sort
           # each page on its own and could cut the wrong ten. For JSON it merges the pages first, so the query
-          # (and its sort) runs once over everything. The snapshot just taken is never in the delete list.
+          # (and its sort) runs once over everything. Never deleted: the snapshot just taken, and the one this
+          # commit restores the database from (snapshotIdentifier in infra/lib/config.ts), which a rollback
+          # points at and which could otherwise be among the oldest.
+          keep=$(sed -nE 's/^[[:space:]]*snapshotIdentifier:[[:space:]]*"([^"]+)".*/\1/p' infra/lib/config.ts | head -n 1)
           old=$(aws rds describe-db-snapshots --snapshot-type manual \
             --query "sort_by(DBSnapshots[?starts_with(DBSnapshotIdentifier, 'buho-docs-predeploy-')], &SnapshotCreateTime)[].DBSnapshotIdentifier" \
-            --output json | jq -r '.[]' | head -n -10 | grep -vxF "$snap") || old=""
+            --output json | jq -r '.[]' | head -n -10 | grep -vxF -e "$snap" -e "$keep") || old=""
           for s in $old; do
             aws rds delete-db-snapshot --db-snapshot-identifier "$s" --query 'DBSnapshot.DBSnapshotIdentifier' --output text \
               || echo "Could not delete old snapshot $s" >&2
