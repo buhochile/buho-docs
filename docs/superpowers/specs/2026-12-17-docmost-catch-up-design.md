@@ -127,3 +127,41 @@ dead end, not a catch-up.
    second task against it). It costs a few hours of a `db.t3.micro` and a Fargate task.
 3. Whether to start now or after the quarter's busiest weeks; the deploy is a planned outage of several
    minutes either way.
+
+## Rehearsal result (2026-12-17, with Dan's go-ahead)
+
+What was done: the encrypted cutover snapshot (`buho-docs-final-20261217-1533-enc`; it does not hold edits made after
+the cutover) was restored to a throwaway `db.t3.micro` (same parameter group as production, private, own security
+group). The new image (v0.98.1 merged into the fork, PR 12) ran as a standalone 256 CPU / 512 MB Fargate task
+against it, with its own Redis container, local file storage, no mail settings and throwaway credentials. A
+`psql` task counted rows before and after. Everything was deleted afterwards and the deletion was checked (database,
+two security groups, log group, ECR repository, secret, IAM role, task definitions); production was untouched
+(service 1 of 1, health 200). The logs and counts are in the shared notes folder, `rehearsal-098/`.
+
+| Question | Answer |
+| --- | --- |
+| Do the 54 migrations apply to real data? | **Yes.** 14 to 68 applied, no error. |
+| How long? | About 3 seconds (process start to "Listening"), on 0.25 vCPU and a 12 MB database. The 120 s health-check grace period is ample for this data. |
+| Is data intact? | Row counts identical before and after in all ten tables checked: workspaces 1, users 11, spaces 5, pages 100, page_history 290, comments 0, attachments 39, groups 6, group_users 21, space_members 15. The database grew from 11.8 to 15.1 MB. |
+| Extensions? | `pg_trgm` and `unaccent` were created by the app's own database user on RDS PostgreSQL 16.13. |
+| PostgreSQL 16 and Redis 7 accepted? | Yes (the rehearsal ran on 16.13 and Redis 7.2; production's ElastiCache is 7.1, **not run**). |
+| Memory at 512 MB? | App about 270 MB at start, about 222 MB steady, peak 280 MB, idle with no users; Redis 10 MB. Fits, with no load tested. |
+| Starts with the new command? | Yes: `exec node dist/main` after building DATABASE_URL (the old `pnpm start` cannot work in this image). |
+| Responds? | `/api/health`, `/` and `POST /api/workspace/public` all returned 200 for 8 consecutive samples. |
+| Redis eviction policy? | The app logged "Eviction policy is volatile-lru. It should be noeviction" on every connection. PR 12 adds a parameter group with `noeviction` (cdk diff: in-place cache update). |
+
+Not covered by the rehearsal, still open:
+
+- **Signing in and using the app.** Nobody logged in, so editing, live collaboration through the load balancer,
+  search, comments and permissions are untested on the new version.
+- **The real `APP_SECRET`.** The rehearsal used a throwaway one (an attempt to reuse the production secrets was
+  blocked, correctly). Whether the production value meets the new 32-character minimum is unchecked. Dan can check
+  its length himself with `aws ssm get-parameter --name /buho-docs/prod/APP_SECRET --with-decryption` and counting
+  the characters without pasting it anywhere; the app refuses to start if it is shorter.
+- **S3 uploads, mail and the real ElastiCache and ALB.** The rehearsal used local storage, no mail and a Redis
+  container.
+- **Edits made since the cutover**, and behaviour under real load.
+- Whether the 512 MB task survives a busy day; 222 MB steady idle leaves headroom but is not a load test.
+
+Still needed before merging PR 12: a snapshot-before-deploy step in the workflow (and the deploy role's permission
+for it), a quiet evening, and an announcement. Expect a task restart of one to two minutes, as in every deploy.
