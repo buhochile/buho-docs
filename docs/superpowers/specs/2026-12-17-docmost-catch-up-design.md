@@ -1,14 +1,21 @@
 # Catching up with upstream Docmost: buho-docs
 
 Date: 2026-12-17
-Status: **draft for Dan. Nothing here is decided, and nothing has been built or rehearsed.**
+Status: **licence decision taken by Dan on 2026-12-17: option A (latest release, `ee` directories kept, no
+subscription).** Nothing has been rehearsed or deployed yet.
 Follows step 9 of `2026-12-14-pulumi-to-cdk-design.md` (its first half, the `infra/` npm dependencies, is
 PR 10).
 
 All facts below come from a read-only comparison of this repository with `https://github.com/docmost/docmost.git`
 (remote `upstream`, fetched 2026-12-17), unless a line says it was not checked.
 
-## The decision that comes first: a licence
+## The decision that came first: a licence
+
+> **Decided 2026-12-17 (Dan): option A.** The risk that remains is his: the licence text reads as requiring a
+> subscription for production use of the `ee` files, and Docmost's public pages do not say whether merely
+> bundling them, unused, in a community build is allowed (the pricing page calls Community "free and
+> open-source"). The server half of `ee` is a private repository, so those features cannot run in this build. Asking
+> Docmost in writing was suggested and is still open.
 
 Since upstream v0.9.0 the repository contains directories under a separate **Docmost Enterprise Edition
 licence**, not the AGPL that covers the rest:
@@ -35,7 +42,7 @@ and probably one for whoever handles the company's licences.** The options:
 | C. Stop at v0.8.4 | Last release without any `ee` code; 1 more migration than today (15 vs 14) | About 22 months behind: no fixes or features since Feb 2025 |
 | D. Stay on 0.4.1 | Nothing changes | Falls further behind; the same exposure as today |
 
-Recommendation: decide A, B, C or D before anything else. C is the cheapest safe step if the licence
+Recommendation at the time: decide A, B, C or D before anything else. C is the cheapest safe step if the licence
 question cannot be answered soon: it removes the 14-month gap without the licence problem, but it is a
 dead end, not a catch-up.
 
