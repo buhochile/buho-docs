@@ -504,8 +504,10 @@ start (`workflow_dispatch`) always deploys. If the newer run fails its tests, pr
 good deploy until the next green push.
 
 The job signs in with GitHub OIDC as `buho-docs-github-deploy` (no stored keys). That role trusts only
-`repo:buhochile/buho-docs:ref:refs/heads/main` and can do nothing but assume the four CDK bootstrap roles
-(`cdk-hnb659fds-{deploy,file-publishing,image-publishing,lookup}-role-844907194222-us-east-1`). It first
+`repo:buhochile/buho-docs:ref:refs/heads/main` and can assume the four CDK bootstrap roles
+(`cdk-hnb659fds-{deploy,file-publishing,image-publishing,lookup}-role-844907194222-us-east-1`) and handle the
+pre-deploy database snapshots: create one (only from this stack's database instance, only named
+`buho-docs-predeploy-*`), delete one with that prefix, and list snapshots (read-only). Nothing else. It first
 refuses to run while `snapshotIdentifier` is still the placeholder, waits (up to 20 minutes) for a stack
 operation still in progress, then runs `npx cdk deploy --require-approval never`. Deploys are queued one at a
 time (`deploy-prod`, never cancelled). There is no pre-deploy snapshot step yet; it belongs to the app
