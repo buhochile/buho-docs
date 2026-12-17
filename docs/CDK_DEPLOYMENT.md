@@ -33,7 +33,8 @@ isolating); the old stack's own VPC and its NAT gateway are not recreated.
 >   README update are in a pull request that deploys when merged (it replaces the certificate and deletes the
 >   `docs-next` record).
 > - **Open:** step 8 (rotate exposed secrets, skipped for now on Dan's word), step 9 second half (the app; draft
->   design written, waiting for Dan's licence decision). Also open, Dan decides on each: leftovers that
+>   design written; Dan chose licence option A on 2026-12-17, which keeps the enterprise-licensed `ee` code in the
+>   image and accepts that licence risk; draft PR 12 holds the merge, rehearsed on a copy of the data). Also open, Dan decides on each: leftovers that
 >   were never in Pulumi (IAM user `buho-docs-prod` with an active key, role `buho-docs-task-role-prod-6fd03f1`,
 >   ECR repository `buho-docs-repo-prod-c9c6dcb`, DB subnet group `buho-docs-db-subnet-prod-3e0e69a`, bucket
 >   `buho-docs-storage-prod-48e0e4e`).
@@ -490,7 +491,9 @@ The `infra/` npm dependencies: updated in PR 10 (tests passing, `cdk diff` showi
 The app is a fork of Docmost 0.4.1; upstream is far ahead (about 1,070 commits, 54 more migrations that cannot
 be undone). Catching up is its own project. The draft design, with a **licence question that comes first**
 (recent releases contain code under a separate enterprise licence), the route, the rehearsal and the rollback, is
-`docs/superpowers/specs/2026-12-17-docmost-catch-up-design.md`. Nothing is built or decided; it waits for Dan.
+`docs/superpowers/specs/2026-12-17-docmost-catch-up-design.md`. Dan chose option A on 2026-12-17 (latest release, `ee` directories kept, no subscription), so the licence
+risk is his and stays open. The merge is in draft PR 12, rehearsed once on a copy of the data; it must not be
+merged before the snapshot step (PRs 13 and 14) is live, and only on a quiet evening after an announcement.
 
 ## Automatic deploys from main
 

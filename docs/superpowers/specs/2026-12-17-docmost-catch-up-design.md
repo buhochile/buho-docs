@@ -43,8 +43,9 @@ and probably one for whoever handles the company's licences.** The options:
 | D. Stay on 0.4.1 | Nothing changes | Falls further behind; the same exposure as today |
 
 Recommendation at the time: decide A, B, C or D before anything else. C is the cheapest safe step if the licence
-question cannot be answered soon: it removes the 14-month gap without the licence problem, but it is a
-dead end, not a catch-up.
+question cannot be answered soon: it avoids the licence problem, but it only moves the fork from v0.4.1
+(2024-10-11) to v0.8.4 (2025-02-27), about four and a half months of upstream work, and leaves it about 22
+months behind today. It is a dead end, not a catch-up.
 
 ## What was found
 
@@ -98,18 +99,29 @@ dead end, not a catch-up.
    click through the app (sign in, open and edit pages, attachments, search, live editing), watch memory. Then
    delete the rehearsal resources.
 4. **Add a snapshot-before-deploy step** to `.github/workflows/deploy.yml`: a manual RDS snapshot with a
-   fixed naming scheme before `cdk deploy`, so a failed catch-up can be undone by a restore. This needs the
-   deploy role to be allowed `rds:CreateDBSnapshot` and `rds:DescribeDBSnapshots` on this instance
-   (`infra/lib/deploy-role.ts`). Without it, rollback of the migrations means restoring from the nightly
-   backup and losing the day's edits. (buho-analytics has a comparable step.)
+   fixed naming scheme before `cdk deploy`, so a failed catch-up can be undone by a restore. Without it, rollback
+   of the migrations means restoring from the nightly backup and losing the day's edits. **Order matters:** the
+   step runs before `cdk deploy`, but the deploy role only gets the permission (`rds:CreateDBSnapshot`,
+   `rds:DescribeDBSnapshots` and a prefix-limited `rds:DeleteDBSnapshot`) from a `cdk deploy`, so the pipeline
+   cannot grant it to itself in the same run. It is therefore two pull requests: PR 13 adds the permissions
+   (merge it and let its deploy finish), then PR 14 adds the step. A manual `npx cdk deploy` with an
+   operator's credentials would also work. (buho-analytics has a comparable step.)
+
+   **Write boundary: decision for Dan, open.** The snapshot does not stop writes: the deploy runs `cdk deploy`
+   while the old task is still serving, so edits saved between the snapshot and the moment the new version
+   takes over are lost if the deploy is rolled back by restoring the snapshot. Either (a) **accept that loss**
+   and record it: the window is the snapshot (a few minutes) plus the deploy, on a quiet evening after an
+   announcement; or (b) **stop writes first**: set `desiredCount: 0` (or announce a freeze) before the snapshot
+   and keep the service stopped until the migrations have succeeded, which makes the downtime longer but the
+   rollback lossless. This design does not choose; PR 14's step does (a), the default for every deploy.
 5. **Deploy on a quiet evening**, announced the way the cutover was. Deploy-on-merge means the merge is the
-   deploy, so the catch-up PR should say so loudly, as PR 9 did. Expect the first start to take several
-   minutes while migrating; the health-check grace period is 120 s and the circuit breaker is on, so the
-   grace period probably needs raising for that one deploy (a config line). **If the migration outlasts
-   the grace period, ECS kills the task mid-migration; that case must be rehearsed.**
+   deploy, so the catch-up PR should say so loudly, as PR 9 did. The first start migrates 54 migrations; the
+   rehearsal (below) took about 3 seconds on a copy of the real data, far inside the 120 s health-check grace
+   period, so raising it is not expected to be needed. (If the migration ever outlasted the grace period, ECS
+   would kill the task mid-migration; the rehearsal data suggests it will not.)
 6. **Rollback:** stop the service (`desiredCount: 0`), restore the pre-deploy snapshot to a new instance,
    point the config at it (changing `snapshotIdentifier` replaces the database, per the guide), redeploy the old
-   image. Rehearse this once too.
+   image. Rehearse this once too. Edits saved after the snapshot are lost (see the write boundary in step 4).
 
 ## Not done / not checked
 
