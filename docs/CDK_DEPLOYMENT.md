@@ -19,9 +19,10 @@ isolating); the old stack's own VPC and its NAT gateway are not recreated.
 > `buho-docs-prod` (database restored from the final encrypted snapshot copy, `dnsCutover: true`, one task).
 > It was deployed from a local machine, not from CI.
 >
-> - **Done:** steps 0 to 5 (snapshot, rehearsal, park, cutover, browser checks). Step 5's runbook is
->   `CUTOVER_RUNBOOK.md`.
-> - **Soak:** the old Pulumi stack `elevyg/deploy-buho-docs/prod` is still deployed, with its service at
+> - **Done:** steps 0 to 3 (safety snapshot, rehearsal, park, cutover; the cutover's browser checks were
+>   done too). The cutover runbook is `CUTOVER_RUNBOOK.md`.
+> - **Step 4 (rollback):** a procedure kept ready, not a step to run; it has not been needed.
+> - **Step 5 (soak), in progress:** the old Pulumi stack `elevyg/deploy-buho-docs/prod` is still deployed, with its service at
 >   desired count 0 and its database, bucket and load balancer untouched, as the rollback path. Nothing of it
 >   has been deleted.
 > - **Open:** step 6 (remove the old stack; planned 2026-12-22), step 7 (clean up: drop `docs-next`,
@@ -403,14 +404,16 @@ while the record could still need to point at it.
   sizes (equal counts and sizes can hide one missing object and one different object of the same size):
 
   ```bash
-  aws s3 ls s3://<old-bucket> --recursive | awk '{print $4}' | sort > old-keys.txt
-  aws s3 ls s3://<new-bucket> --recursive | awk '{print $4}' | sort > new-keys.txt
-  diff old-keys.txt new-keys.txt && echo "same keys"
+  aws s3api list-objects-v2 --bucket <old-bucket> --query "Contents[].Key" --output json > old-keys.json &&
+  aws s3api list-objects-v2 --bucket <new-bucket> --query "Contents[].Key" --output json > new-keys.json &&
+  grep -qv "^null$" old-keys.json && diff old-keys.json new-keys.json && echo "same keys"
   ```
 
-  (Keys containing spaces need a different tool; for those use `aws s3api list-objects-v2 --query "Contents[].Key"`.)
-  Keep the count and size check (`--summarize`) as a second check. Empty the old bucket only when the key
-  lists match.
+  The JSON output keeps each key whole (spaces included). The `&&` chain stops if either listing fails, so two
+  failed listings cannot look like a match, and `grep` fails if the old bucket lists as empty (`null`).
+  The new bucket may hold newer files uploaded since the cutover: lines marked `>` in the `diff` are fine,
+  any line marked `<` is an object missing from the new bucket (stop and look). Keep the count and size check
+  (`aws s3 ls --recursive --summarize`) as a second check. Empty the old bucket only when no `<` line remains.
 - **Never deleted, by either path:** the A record `docs.buhochile.com` (by now CloudFormation's, though
   Pulumi's state still lists a record of that name) and the CNAME `_049f4a6d6e04525783b24675d8ba4029.docs.buhochile.com`.
 

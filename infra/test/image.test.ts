@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { FileSystem, IgnoreMode } from "aws-cdk-lib";
@@ -31,9 +31,14 @@ describe("image", () => {
 
 describe("image excludes", () => {
   let dir: string;
+  // CDK caches a file's hash under inode|mtime|size. A rewrite with the same size inside one timestamp tick
+  // (coarse on Linux file systems) would keep the old hash, so give every write its own, later mtime.
+  let tick = 0;
   const write = (path: string, content: string) => {
     mkdirSync(join(dir, path, ".."), { recursive: true });
     writeFileSync(join(dir, path), content);
+    tick += 1;
+    utimesSync(join(dir, path), 1_700_000_000 + tick, 1_700_000_000 + tick);
   };
   const hash = () => FileSystem.fingerprint(dir, { exclude: IMAGE_EXCLUDES, ignoreMode: IgnoreMode.DOCKER });
 
