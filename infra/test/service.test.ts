@@ -87,7 +87,8 @@ describe("cluster and service", () => {
   });
 
   it("runs one Fargate task of 256 CPU and 512 MB with a public IP and ECS Exec", () => {
-    template.hasResourceProperties("AWS::ECS::Service", {
+    // Pinned to 1 here so the test describes a running service whatever the live config says (it is 0 while parked).
+    synthStack({ desiredCount: 1 }).template.hasResourceProperties("AWS::ECS::Service", {
       DesiredCount: 1,
       LaunchType: "FARGATE",
       EnableExecuteCommand: true,

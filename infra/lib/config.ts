@@ -96,7 +96,7 @@ export const prodConfig: DocsConfig = {
   containerPort: 3000,
   cpu: 256,
   memory: 512,
-  desiredCount: 1,
+  desiredCount: 0, // parked after the rehearsal (migration step 2); cutover sets it back to 1
   logRetentionDays: 30,
   dbName: "docmost",
   dbUser: "docmost",
