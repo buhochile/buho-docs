@@ -60,6 +60,7 @@ describe("GitHub deploy role", () => {
 
   it("can do nothing else but handle the pre-deploy database snapshots", () => {
     const rds = policyStatements().filter((s) => !actions(s).includes("sts:AssumeRole"));
+    expect(rds).toHaveLength(3); // one statement per action, so none can hide behind another
     expect(rds.every((s) => s.Effect === "Allow")).toBe(true);
     const byAction = Object.fromEntries(rds.map((s) => [actions(s).join(","), s.Resource]));
     expect(Object.keys(byAction).sort()).toEqual(["rds:CreateDBSnapshot", "rds:DeleteDBSnapshot", "rds:DescribeDBSnapshots"]);
