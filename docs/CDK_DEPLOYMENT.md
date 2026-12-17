@@ -487,9 +487,11 @@ It would need a rehearsal on a restored snapshot and a snapshot-before-deploy st
 
 `.github/workflows/deploy.yml`: the `test` job (type check and unit tests in `infra/`) runs on every pull
 request into `main`, with no path filter so that it can be a required check. The `deploy` job never runs on a
-pull request. **Today it runs only when started by hand from the Actions tab (`workflow_dispatch`) on
-`main`.** Design step 7 adds the `push` trigger on `main` (with `paths-ignore` for `docs/**`, `**/*.md` and
-`deployment/**`: the image is built from the whole repository, so any change to the app deploys).
+pull request. **It runs on every merge (push) to `main`, and can also be started by hand from the Actions tab
+(`workflow_dispatch`) on `main`.** The `push` trigger has `paths-ignore` for `docs/**`, `**/*.md` and
+`deployment/**` (the image is built from the whole repository, so any change to the app deploys). A change
+that does not alter the image or the template (a workflow edit, for example) still runs the job, and the
+deploy is then a no-op.
 
 The job signs in with GitHub OIDC as `buho-docs-github-deploy` (no stored keys). That role trusts only
 `repo:buhochile/buho-docs:ref:refs/heads/main` and can do nothing but assume the four CDK bootstrap roles
@@ -500,7 +502,7 @@ time (`deploy-prod`, never cancelled). There is no pre-deploy snapshot step yet;
 catch-up project (step 9).
 
 **Branch protection on `main`: none, as of 2026-12-14** (no protection rule, no ruleset; the repository is
-**public**). Before turning deploy-on-merge on, Dan decides what to require. A sensible minimum: pull
+**public**). Deploy-on-merge is on, so Dan decides what to require. A sensible minimum: pull
 requests only, the `test` check required, no force pushes, no deletion. Without it, anyone who can push to
 `main` can deploy to production.
 

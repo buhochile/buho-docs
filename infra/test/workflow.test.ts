@@ -24,9 +24,13 @@ describe("deploy workflow", () => {
     expect(pr).not.toMatch(/paths/);
   });
 
-  it("does not deploy on a merge to main yet: the push trigger is added in design step 7", () => {
-    expect(onWithoutComments).not.toMatch(/^\s*push:/m);
-    expect(on).toMatch(/design step 7/i);
+  it("deploys on a merge to main, except for changes that only touch docs, markdown or deployment/", () => {
+    const push = block("push", onWithoutComments);
+    expect(push).toMatch(/branches:\s*\[main\]/);
+    expect(push).toMatch(/paths-ignore:/);
+    for (const ignored of ["docs/**", "**/*.md", "deployment/**"]) expect(push).toContain(`"${ignored}"`);
+    // An allow-list would skip a change to app code that the image is built from.
+    expect(push).not.toMatch(/^\s+paths:/m);
     expect(onWithoutComments).toMatch(/^\s*workflow_dispatch:/m);
   });
 

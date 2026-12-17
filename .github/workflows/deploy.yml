@@ -1,8 +1,8 @@
 name: Deploy
 
-# Tests every pull request into main. The deploy job is NOT wired to a merge yet: until design step 7
-# of docs/superpowers/specs/2026-12-14-pulumi-to-cdk-design.md, it only runs when someone starts this
-# workflow by hand from the Actions tab (on main: the role the job signs in as trusts main only).
+# Tests every pull request into main, and deploys every merge to main (design step 7 of
+# docs/superpowers/specs/2026-12-14-pulumi-to-cdk-design.md). It can also be started by hand from the
+# Actions tab; on main only, because the role the job signs in as trusts main only.
 # See docs/CDK_DEPLOYMENT.md, "Automatic deploys from main".
 on:
   # The "test" job is meant to be a required check for merging into main, so it must run for every
@@ -10,15 +10,14 @@ on:
   # that never comes.
   pull_request:
     branches: [main]
-  # Design step 7 adds, here, the trigger that makes a merge to main deploy:
-  #   push:
-  #     branches: [main]
-  #     paths-ignore:
-  #       - "docs/**"
-  #       - "**/*.md"
-  #       - "deployment/**"
-  # (paths-ignore rather than an allow-list: the image is built from the whole repository, so any
-  # change to the app code has to deploy.)
+  # A merge to main deploys to production, unattended. paths-ignore rather than an allow-list: the image
+  # is built from the whole repository, so any change to the app code has to deploy.
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - "deployment/**"
   workflow_dispatch:
 
 permissions:
