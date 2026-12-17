@@ -494,7 +494,11 @@ pull request. **It runs on every merge (push) to `main`, and can also be started
 (`workflow_dispatch`) on `main`.** The `push` trigger has `paths-ignore` for `docs/**`, `**/*.md` and
 `deployment/**` (the image is built from the whole repository, so any change to the app deploys). A change
 that does not alter the image or the template (a workflow edit, for example) still runs the job, and the
-deploy is then a no-op.
+deploy is then a no-op. GitHub does not keep waiting jobs in push order, so once a run has won the
+`deploy-prod` queue it checks whether main has since moved on in deployable files (anything outside `docs/`,
+`deployment/` and markdown); if so, that newer push has its own run, and this one skips the deploy. A hand
+start (`workflow_dispatch`) always deploys. If the newer run fails its tests, production stays on the last
+good deploy until the next green push.
 
 The job signs in with GitHub OIDC as `buho-docs-github-deploy` (no stored keys). That role trusts only
 `repo:buhochile/buho-docs:ref:refs/heads/main` and can do nothing but assume the four CDK bootstrap roles

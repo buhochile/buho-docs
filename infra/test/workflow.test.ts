@@ -34,6 +34,22 @@ describe("deploy workflow", () => {
     expect(onWithoutComments).toMatch(/^\s*workflow_dispatch:/m);
   });
 
+  it("steps aside when a newer commit on main changes deployable files, so an older push cannot deploy last", () => {
+    const freshAt = deployJob.indexOf("id: fresh");
+    expect(freshAt).toBeGreaterThan(-1);
+    // Full history, so the commit can be compared with the tip of main.
+    expect(deployJob).toMatch(/fetch-depth:\s*0/);
+    const fresh = deployJob.slice(freshAt, deployJob.indexOf("- uses: actions/setup-node", freshAt));
+    expect(fresh).toContain('[ "$GITHUB_EVENT_NAME" = "push" ]');
+    expect(fresh).toContain('git diff --name-only "$GITHUB_SHA" origin/main');
+    // The same set the push trigger ignores: a later docs-only push must not hide an undeployed app change.
+    for (const ignored of ["docs/**", "deployment/**", "**/*.md"]) expect(fresh).toContain(`':(exclude,glob)${ignored}'`);
+    // Everything after it is gated, and the deploy comes after the check.
+    const after = deployJob.slice(deployJob.indexOf("- uses: actions/setup-node"));
+    const gated = (after.match(/if: steps\.fresh\.outputs\.skip != 'true'/g) ?? []).length;
+    expect(gated).toBe(5); // setup-node, placeholder guard, AWS sign-in, wait for the stack, deploy
+  });
+
   it("never deploys from a pull request, and keeps the deploy queue off the pull request runs", () => {
     expect(deployJob).toMatch(/^\s+if:\s*github\.event_name != 'pull_request'/m);
     expect(deployJob).toMatch(/concurrency:\s*\n\s+group: deploy-prod\s*\n\s+cancel-in-progress: false/);
