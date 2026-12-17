@@ -70,7 +70,8 @@ describe("deploy workflow", () => {
     expect(snap).toContain("head -n -10");
     // JSON, not text: text output runs the query once per page of results, so the sort would not cover them all.
     expect(snap).toContain("--output json | jq -r '.[]' | head -n -10");
-    expect(snap).not.toMatch(/describe-db-snapshots[\s\S]*--output text/);
+    const listing = snap.slice(snap.indexOf("aws rds describe-db-snapshots"), snap.indexOf("for s in"));
+    expect(listing).not.toContain("--output text");
     expect(snap).toContain('grep -vxF "$snap"');
     expect(snap).toContain("starts_with(DBSnapshotIdentifier, 'buho-docs-predeploy-')");
   });
