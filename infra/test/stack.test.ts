@@ -41,11 +41,7 @@ describe("stack", () => {
     ]);
   });
 
-  it("reports the rehearsal URL until DNS is cut over, then the live one", () => {
-    // Pinned so the test says the same thing whatever the live config is (dnsCutover is on after cutover).
-    const rehearsal = synthStack({ dnsCutover: false }).template;
-    expect(rehearsal.toJSON().Outputs.ServiceUrl.Value).toBe("https://docs-next.buhochile.com");
-    const live = synthStack({ dnsCutover: true }).template;
-    expect(live.toJSON().Outputs.ServiceUrl.Value).toBe("https://docs.buhochile.com");
+  it("reports the live URL", () => {
+    expect(template.toJSON().Outputs.ServiceUrl.Value).toBe("https://docs.buhochile.com");
   });
 });

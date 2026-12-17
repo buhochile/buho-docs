@@ -76,14 +76,12 @@ export class DocsStack extends Stack {
   public readonly service: ecs.FargateService;
   public readonly zone: route53.IHostedZone;
   public readonly hostname: string;
-  public readonly rehearsalHostname: string;
 
   constructor(scope: Construct, id: string, props: DocsStackProps) {
     super(scope, id, props);
     const { config } = props;
     const name = `${config.project}-${config.environment}`;
     this.hostname = `${config.subdomain}.${config.zoneName}`;
-    this.rehearsalHostname = `${config.rehearsalSubdomain}.${config.zoneName}`;
 
     if (config.snapshotIdentifier === "") {
       throw new Error("snapshotIdentifier must not be empty: removing it replaces the database");
@@ -182,16 +180,14 @@ export class DocsStack extends Stack {
       vpcSubnets: publicSubnets,
     });
 
-    // One certificate for the live name and the temporary rehearsal name. CloudFormation is asked for a
-    // validation record for docs-next only. The live name's CNAME already exists (made by the Pulumi
-    // certificate) and is identical for any certificate for that name, so ACM validates it on its own;
-    // declaring it here would fail on the existing record and delete it on rollback. Never delete that
-    // record (_049f4a6d6e04525783b24675d8ba4029.docs.buhochile.com): a certificate that has to be reissued or
-    // replaced relies on it.
+    // One certificate for the live name, DNS validated. CloudFormation is NOT asked for a validation record:
+    // the CNAME already exists (made long ago by the Pulumi certificate) and is identical for any certificate
+    // for that name, so ACM validates it on its own; declaring it here would fail on the existing record and
+    // delete it on rollback. Never delete that record (_049f4a6d6e04525783b24675d8ba4029.docs.buhochile.com):
+    // a certificate that has to be reissued or replaced relies on it.
     const certificate = new acm.Certificate(this, "Certificate", {
       domainName: this.hostname,
-      subjectAlternativeNames: [this.rehearsalHostname],
-      validation: acm.CertificateValidation.fromDnsMultiZone({ [this.rehearsalHostname]: this.zone }),
+      validation: acm.CertificateValidation.fromDns(),
     });
 
     const pattern = new ecsPatterns.ApplicationLoadBalancedFargateService(this, "Service", {
@@ -235,24 +231,13 @@ export class DocsStack extends Stack {
     this.database.instance.connections.allowFrom(this.service, ec2.Port.tcp(config.dbPort), "Docs service");
     this.cache.securityGroup.connections.allowFrom(this.service, ec2.Port.tcp(config.redis.port), "Docs service");
 
-    // The temporary name exists from the first deploy, so the rehearsal can be checked in a browser.
-    const target = route53.RecordTarget.fromAlias(new targets.LoadBalancerTarget(this.alb));
-    new route53.ARecord(this, "RehearsalRecord", {
+    // The live name. Keep the construct id "ServiceRecord": renaming it changes the logical id, and CloudFormation
+    // would replace (delete, then create) the record the site is served from. There is no deleteExisting helper.
+    new route53.ARecord(this, "ServiceRecord", {
       zone: this.zone,
-      recordName: this.rehearsalHostname,
-      target,
+      recordName: this.hostname,
+      target: route53.RecordTarget.fromAlias(new targets.LoadBalancerTarget(this.alb)),
     });
-
-    // The live name exists only after cutover. There is no deleteExisting: at cutover the old record is deleted
-    // by hand just before the deploy that creates this one (docs/CDK_DEPLOYMENT.md). Once on, leave it on in
-    // every later deploy: removing this resource deletes the record, and the site with it.
-    if (config.dnsCutover) {
-      new route53.ARecord(this, "ServiceRecord", {
-        zone: this.zone,
-        recordName: this.hostname,
-        target,
-      });
-    }
 
     const deployRole = createDeployRole(this, { config, account: this.account, region: this.region });
 
@@ -260,8 +245,7 @@ export class DocsStack extends Stack {
     Tags.of(this).add("Environment", config.environment);
     Tags.of(this).add("ManagedBy", "CDK");
 
-    // Until DNS is cut over the live name still belongs to the old stack, so the URL to check is the rehearsal one.
-    new CfnOutput(this, "ServiceUrl", { value: `https://${config.dnsCutover ? this.hostname : this.rehearsalHostname}` });
+    new CfnOutput(this, "ServiceUrl", { value: `https://${this.hostname}` });
     new CfnOutput(this, "LoadBalancerDnsName", { value: this.alb.loadBalancerDnsName });
     new CfnOutput(this, "ClusterName", { value: this.cluster.clusterName });
     new CfnOutput(this, "ServiceName", { value: this.service.serviceName });

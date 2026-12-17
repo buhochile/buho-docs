@@ -15,35 +15,14 @@
 
 ## Deployment of Buho Docs
 
-This project uses Pulumi to deploy the application to AWS. Follow the steps below to deploy the application:
+Production (`https://docs.buhochile.com`) runs on AWS and is defined as an AWS CDK app in [`infra/`](infra), stack `buho-docs-prod`. It replaced the earlier Pulumi project.
 
-### Prerequisites
-    Pulumi CLI: Install the Pulumi CLI from here.
-    AWS CLI: Install the AWS CLI from here.
-    Node.js: Ensure you have Node.js installed. You can download it from here.
+- **Every merge to `main` deploys** through the GitHub Actions workflow `.github/workflows/deploy.yml`, except changes that only touch `docs/`, `deployment/` or markdown files. Pull requests only run the tests (`infra/`: type check and Jest).
+- To change the infrastructure, edit `infra/`, run `npm test` there, and look at `npx cdk diff` before opening a pull request.
+- The full guide (what the stack contains, how to read a `cdk diff`, rollback, the secrets) is [`docs/CDK_DEPLOYMENT.md`](docs/CDK_DEPLOYMENT.md).
 
-### Configuration
-
-    AWS Credentials: Configure your AWS credentials by running aws configure and providing your AWS Access Key ID, Secret Access Key, and default region. You may need Admin Credentials.
-
-Environment Variables: Create a .env file in the root directory of the project and populate it with the necessary environment variables. You can use the .env.example file as a reference.
-
-## Steps to Deploy
-
-```bash
-pulumi up
-```
-
-### Cleanup
-
-To destroy the deployed resources, run the following command:
-
-```bash
-pulumi destroy
-```
->[!NOTE]
-> Currently this project has only one environment deployed as *prod* stack.
->
+> [!NOTE]
+> Currently this project has only one environment, *prod*.
 
 
 ## Getting started
