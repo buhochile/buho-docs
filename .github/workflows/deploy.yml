@@ -174,9 +174,12 @@ jobs:
           echo "Snapshot $snap is available."
           echo "Rollback point for this deploy: restore snapshot \`$snap\` (docs/CDK_DEPLOYMENT.md)." >> "$GITHUB_STEP_SUMMARY"
           # Keep the newest 10. A failure here only leaves old snapshots behind, so it must not stop the deploy.
+          # JSON output, not text: the CLI paginates, and for text it runs the query once per page, which would sort
+          # each page on its own and could cut the wrong ten. For JSON it merges the pages first, so the query
+          # (and its sort) runs once over everything. The snapshot just taken is never in the delete list.
           old=$(aws rds describe-db-snapshots --snapshot-type manual \
             --query "sort_by(DBSnapshots[?starts_with(DBSnapshotIdentifier, 'buho-docs-predeploy-')], &SnapshotCreateTime)[].DBSnapshotIdentifier" \
-            --output text | tr '\t' '\n' | head -n -10) || old=""
+            --output json | jq -r '.[]' | head -n -10 | grep -vxF "$snap") || old=""
           for s in $old; do
             aws rds delete-db-snapshot --db-snapshot-identifier "$s" --query 'DBSnapshot.DBSnapshotIdentifier' --output text \
               || echo "Could not delete old snapshot $s" >&2
