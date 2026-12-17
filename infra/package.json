@@ -2,7 +2,7 @@
   "name": "buho-docs-infra",
   "version": "1.0.0",
   "private": true,
-  "description": "AWS CDK app for buho-docs, Docmost on Fargate (replaces the Pulumi project in deployment/)",
+  "description": "AWS CDK app for buho-docs, Docmost on Fargate (replaced the Pulumi project)",
   "scripts": {
     "build": "tsc --noEmit",
     "test": "jest",

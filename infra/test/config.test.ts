@@ -10,7 +10,6 @@ describe("prodConfig", () => {
       zoneName: "buhochile.com",
       hostedZoneId: "Z09570143ACTNAATPDJLS",
       subdomain: "docs",
-      rehearsalSubdomain: "docs-next",
       githubRepo: "buhochile/buho-docs",
       githubBranch: "main",
       vpcId: "vpc-0cabc803a736d3f97",
@@ -34,11 +33,12 @@ describe("prodConfig", () => {
     });
   });
 
-  it("is in final mode on the encrypted final snapshot copy, live name on, one task", () => {
+  it("is in final mode on the encrypted final snapshot copy, one task, and has no temporary name or cutover flag", () => {
     expect(prodConfig.snapshotIdentifier).toBe("buho-docs-final-20261217-1533-enc");
     expect(prodConfig.databaseMode).toBe("final");
-    expect(prodConfig.dnsCutover).toBe(true);
     expect(prodConfig.desiredCount).toBe(1);
+    expect(prodConfig).not.toHaveProperty("rehearsalSubdomain");
+    expect(prodConfig).not.toHaveProperty("dnsCutover");
   });
 
   it("holds a placeholder or a valid RDS snapshot identifier", () => {

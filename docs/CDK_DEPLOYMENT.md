@@ -8,7 +8,7 @@ Design and reasoning: `docs/superpowers/specs/2026-12-14-pulumi-to-cdk-design.md
 
 What the stack creates: an ECS cluster with one Fargate service (256 CPU / 512 MB) running the image
 built from the repo's `Dockerfile`, an internet-facing ALB (80 redirects to 443), an ACM certificate for
-`docs.buhochile.com` (plus `docs-next.buhochile.com`), a Postgres 16 instance restored from an encrypted
+`docs.buhochile.com`, a Postgres 16 instance restored from an encrypted
 snapshot copy (password generated into Secrets Manager), a Redis cache (`cache.t3.micro`, 7.1), a new
 private versioned S3 bucket reached through the task role (no IAM user, no access key), SSM SecureString
 parameters for `APP_SECRET` and `SMTP_PASSWORD`, a log group, the Route 53 records, and the role the GitHub
@@ -16,7 +16,7 @@ deploy workflow signs in as. It runs in the **default VPC** (public subnets, wit
 isolating); the old stack's own VPC and its NAT gateway are not recreated.
 
 > **Status (2026-12-17): cut over, old stack removed.** `https://docs.buhochile.com` runs on the CDK stack
-> `buho-docs-prod` (database restored from the final encrypted snapshot copy, `dnsCutover: true`, one task).
+> `buho-docs-prod` (database restored from the final encrypted snapshot copy, one task).
 > It was deployed from a local machine, not from CI.
 >
 > - **Done:** steps 0 to 3 (safety snapshot, rehearsal, park, cutover, with the browser checks) and step 6:
@@ -29,8 +29,10 @@ isolating); the old stack's own VPC and its NAT gateway are not recreated.
 >   new DNS.
 > - **Kept on purpose:** snapshots `buho-docs-final-20261217-1533-enc` (keep indefinitely),
 >   `buho-docs-final-20261217-1533`, `buho-docs-old-final-20261217` and `buho-docs-safety-20261215-1936`.
-> - **Open:** step 7 (drop `docs-next`, turn on deploy on merge in PR 8, delete `deployment/`, README),
->   step 8 (rotate exposed secrets), step 9 (library updates). Also open, Dan decides on each: leftovers that
+> - **Step 7 (clean up):** deploy on merge is on (PR 8). Dropping `docs-next`, deleting `deployment/` and the
+>   README update are in a pull request that deploys when merged (it replaces the certificate and deletes the
+>   `docs-next` record).
+> - **Open:** step 8 (rotate exposed secrets), step 9 (library updates). Also open, Dan decides on each: leftovers that
 >   were never in Pulumi (IAM user `buho-docs-prod` with an active key, role `buho-docs-task-role-prod-6fd03f1`,
 >   ECR repository `buho-docs-repo-prod-c9c6dcb`, DB subnet group `buho-docs-db-subnet-prod-3e0e69a`, bucket
 >   `buho-docs-storage-prod-48e0e4e`).
@@ -103,10 +105,10 @@ Non-secret settings are in `infra/lib/config.ts`. There are no secrets in the re
 | `dbEngineVersion` | the snapshot's version | same | the final snapshot's version | same |
 | `databaseMode` | `rehearsal` | `rehearsal` | `final` | `final` |
 | `desiredCount` | 1 | 0 | 1 | 1 |
-| `dnsCutover` | `false` | `false` | **`true`** | `true`, never turned off |
+| `dnsCutover` (removed in step 7) | `false` | `false` | **`true`** | always on: the live record is always in the template |
 
 `snapshotIdentifier` starts as a placeholder; `cdk synth` prints a warning and the deploy workflow refuses
-to run while it is set. The `docs-next` name and its record go away in step 7.
+to run while it is set. The `docs-next` name, its record and the `rehearsalSubdomain` and `dnsCutover` settings went away in step 7.
 
 ## Reading `cdk diff` for a database replacement
 
@@ -372,8 +374,9 @@ CL=$(aws cloudformation describe-stacks --stack-name buho-docs-prod \
 aws ecs update-service --cluster "$CL" --service "$NEW" --desired-count 0
 ```
 
-The record now differs from the template, which is accepted. **Never turn `dnsCutover` off to roll back:
-that deletes the record.** Do not deploy until it is pointed back at the new ALB; when you do, set
+The record now differs from the template, which is accepted. **Never remove the `ServiceRecord`
+resource from the template to roll back: that deletes the record.** (There was a `dnsCutover` switch for it until
+step 7.) Do not deploy until it is pointed back at the new ALB; when you do, set
 `desiredCount: 0` in the config first if the new app is still parked.
 
 **Going forward again loses what was written while the old app was live.** The old app keeps using the old
@@ -465,12 +468,12 @@ are the two to look at.
 
 ### 7. Clean up (go-ahead needed)
 
-Drop the `docs-next` name and record (config `rehearsalSubdomain`, the certificate's extra name and its
-validation record; once no temporary name is left, `dnsCutover` is no longer a switch worth keeping, as in
-the other repos). Turn on deploy on merge (below). Delete `deployment/` and update the README. Merge the
-migration branch **only on Dan's word**: once deploy-on-merge is on, a merge is a production deploy.
-`pnpm-workspace.yaml` lists `deployment/*`; that line can go with the folder (the lockfile has no importer
-for it, so nothing else changes).
+Done in two merges. Deploy on merge was turned on first (PR 8). The second pull request dropped the
+`docs-next` name and record (config `rehearsalSubdomain`, the certificate's extra name and its validation
+record), removed the `dnsCutover` switch (the live record is always in the template, under the same construct
+id), deleted `deployment/` with its line in `pnpm-workspace.yaml`, and rewrote the README section. Merging it
+deploys: the certificate is replaced by one for `docs.buhochile.com` alone (validated through the existing
+CNAME, which is never touched), the listener moves to it, and the `docs-next` A record is deleted.
 
 ### 8. Rotate what was exposed (Dan decides)
 

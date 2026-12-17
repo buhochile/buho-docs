@@ -37,8 +37,6 @@ export interface DocsConfig {
   hostedZoneId: string;
   /** Live hostname label: docs.<zoneName>. */
   subdomain: string;
-  /** Temporary hostname for the rehearsal and the checks after cutover. Dropped in design step 7. */
-  rehearsalSubdomain: string;
   /** GitHub repository (owner/name) whose branch below may deploy through the deploy role. */
   githubRepo: string;
   githubBranch: string;
@@ -64,12 +62,6 @@ export interface DocsConfig {
    */
   snapshotIdentifier: string;
   databaseMode: DatabaseMode;
-  /**
-   * Whether docs.<zoneName> exists in this stack. There is no deleteExisting: at cutover the old record is
-   * deleted by hand just before the deploy that creates this one. Once on, leave it on in every later
-   * deploy: turning it off deletes the record, and the site with it. Never turn it off to roll back.
-   */
-  dnsCutover: boolean;
   redis: RedisConfig;
   /**
    * The plain environment variables that need no other resource. The rest of the container's settings come
@@ -89,7 +81,6 @@ export const prodConfig: DocsConfig = {
   zoneName: "buhochile.com",
   hostedZoneId: "Z09570143ACTNAATPDJLS",
   subdomain: "docs",
-  rehearsalSubdomain: "docs-next",
   githubRepo: "buhochile/buho-docs",
   githubBranch: "main",
   vpcId: "vpc-0cabc803a736d3f97",
@@ -106,7 +97,6 @@ export const prodConfig: DocsConfig = {
   dbEngineVersion: "16.13",
   snapshotIdentifier: "buho-docs-final-20261217-1533-enc",
   databaseMode: "final",
-  dnsCutover: true,
   redis: { nodeType: "cache.t3.micro", engineVersion: "7.1", port: 6379 },
   appEnv: {
     // Fixes the links in invitation and password-reset emails (the old value had no scheme). Used by the

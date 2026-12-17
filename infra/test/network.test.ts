@@ -112,18 +112,18 @@ describe("security groups", () => {
 });
 
 describe("certificate", () => {
-  it("is for docs.buhochile.com and the temporary docs-next name, DNS validated", () => {
+  it("is for docs.buhochile.com alone, DNS validated", () => {
     template.hasResourceProperties("AWS::CertificateManager::Certificate", {
       DomainName: "docs.buhochile.com",
-      SubjectAlternativeNames: ["docs-next.buhochile.com"],
       ValidationMethod: "DNS",
     });
+    const [cert] = Object.values(template.findResources("AWS::CertificateManager::Certificate"));
+    expect(cert.Properties.SubjectAlternativeNames).toBeUndefined();
   });
 
-  it("asks CloudFormation for a validation record for docs-next only: the main name has one already", () => {
+  it("asks CloudFormation for no validation record: the main name has one already", () => {
     const [cert] = Object.values(template.findResources("AWS::CertificateManager::Certificate"));
-    const options = cert.Properties.DomainValidationOptions as { DomainName: string; HostedZoneId: string }[];
-    expect(options).toEqual([{ DomainName: "docs-next.buhochile.com", HostedZoneId: "Z09570143ACTNAATPDJLS" }]);
+    expect(cert.Properties.DomainValidationOptions).toBeUndefined();
   });
 
   it("declares no CNAME record: the existing validation CNAME is never created, changed or deleted", () => {
