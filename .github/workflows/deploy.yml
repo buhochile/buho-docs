@@ -1,8 +1,8 @@
 name: Deploy
 
-# Tests every pull request into main. The deploy job is NOT wired to a merge yet: until design step 7
-# of docs/superpowers/specs/2026-12-14-pulumi-to-cdk-design.md, it only runs when someone starts this
-# workflow by hand from the Actions tab (on main: the role the job signs in as trusts main only).
+# Tests every pull request into main, and deploys every merge to main (design step 7 of
+# docs/superpowers/specs/2026-12-14-pulumi-to-cdk-design.md). It can also be started by hand from the
+# Actions tab; on main only, because the role the job signs in as trusts main only.
 # See docs/CDK_DEPLOYMENT.md, "Automatic deploys from main".
 on:
   # The "test" job is meant to be a required check for merging into main, so it must run for every
@@ -10,15 +10,14 @@ on:
   # that never comes.
   pull_request:
     branches: [main]
-  # Design step 7 adds, here, the trigger that makes a merge to main deploy:
-  #   push:
-  #     branches: [main]
-  #     paths-ignore:
-  #       - "docs/**"
-  #       - "**/*.md"
-  #       - "deployment/**"
-  # (paths-ignore rather than an allow-list: the image is built from the whole repository, so any
-  # change to the app code has to deploy.)
+  # A merge to main deploys to production, unattended. paths-ignore rather than an allow-list: the image
+  # is built from the whole repository, so any change to the app code has to deploy.
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - "deployment/**"
   workflow_dispatch:
 
 permissions:
@@ -55,10 +54,35 @@ jobs:
       id-token: write # OIDC token for AWS; no stored keys
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # the staleness check below compares this commit with the tip of main
+      - name: Skip if a newer commit on main will deploy
+        id: fresh
+        # GitHub does not keep waiting jobs in push order, so an older push could otherwise deploy after a
+        # newer one and put production back on older code. This runs after the job has won the deploy-prod
+        # queue. If main has since moved on in files the image or template are built from (everything except
+        # docs, markdown and deployment/, the same set the push trigger ignores), that newer push has its own
+        # run that deploys everything this commit contains: this run steps aside. A later docs-only push does
+        # not count, so it cannot hide an app change that was never deployed. It never touches a deploy
+        # already running. By hand (workflow_dispatch) it always deploys.
+        run: |
+          skip=false
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            git fetch --no-tags origin main
+            newer=$(git diff --name-only "$GITHUB_SHA" origin/main -- . \
+              ':(exclude,glob)docs/**' ':(exclude,glob)deployment/**' ':(exclude,glob)**/*.md')
+            if [ -n "$newer" ]; then
+              skip=true
+              echo "A newer commit on main changes deployable files; its run will deploy. Skipping this run."
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: steps.fresh.outputs.skip != 'true'
         with:
           node-version: 24
       - name: Refuse to deploy a placeholder snapshot
+        if: steps.fresh.outputs.skip != 'true'
         # A deploy with the placeholder would fail at best; never let it near the database.
         run: |
           if grep -Eq 'snapshotIdentifier:[[:space:]]*SNAPSHOT_PLACEHOLDER' infra/lib/config.ts; then
@@ -66,10 +90,12 @@ jobs:
             exit 1
           fi
       - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        if: steps.fresh.outputs.skip != 'true'
         with:
           role-to-assume: arn:aws:iam::844907194222:role/buho-docs-github-deploy
           aws-region: us-east-1
       - name: Wait for any stack operation still in progress
+        if: steps.fresh.outputs.skip != 'true'
         # If an earlier run timed out, CloudFormation keeps working after the job is cancelled,
         # and a new update would be rejected. Read the stack status through the CDK lookup role
         # (read-only, already assumable by the deploy role) and wait up to 20 minutes.
@@ -104,6 +130,7 @@ jobs:
           echo "Stack still busy or unreadable after 20 minutes." >&2
           exit 1
       - name: Deploy
+        if: steps.fresh.outputs.skip != 'true'
         working-directory: infra
         run: |
           npm ci

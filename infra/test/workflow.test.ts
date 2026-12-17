@@ -24,10 +24,30 @@ describe("deploy workflow", () => {
     expect(pr).not.toMatch(/paths/);
   });
 
-  it("does not deploy on a merge to main yet: the push trigger is added in design step 7", () => {
-    expect(onWithoutComments).not.toMatch(/^\s*push:/m);
-    expect(on).toMatch(/design step 7/i);
+  it("deploys on a merge to main, except for changes that only touch docs, markdown or deployment/", () => {
+    const push = block("push", onWithoutComments);
+    expect(push).toMatch(/branches:\s*\[main\]/);
+    expect(push).toMatch(/paths-ignore:/);
+    for (const ignored of ["docs/**", "**/*.md", "deployment/**"]) expect(push).toContain(`"${ignored}"`);
+    // An allow-list would skip a change to app code that the image is built from.
+    expect(push).not.toMatch(/^\s+paths:/m);
     expect(onWithoutComments).toMatch(/^\s*workflow_dispatch:/m);
+  });
+
+  it("steps aside when a newer commit on main changes deployable files, so an older push cannot deploy last", () => {
+    const freshAt = deployJob.indexOf("id: fresh");
+    expect(freshAt).toBeGreaterThan(-1);
+    // Full history, so the commit can be compared with the tip of main.
+    expect(deployJob).toMatch(/fetch-depth:\s*0/);
+    const fresh = deployJob.slice(freshAt, deployJob.indexOf("- uses: actions/setup-node", freshAt));
+    expect(fresh).toContain('[ "$GITHUB_EVENT_NAME" = "push" ]');
+    expect(fresh).toContain('git diff --name-only "$GITHUB_SHA" origin/main');
+    // The same set the push trigger ignores: a later docs-only push must not hide an undeployed app change.
+    for (const ignored of ["docs/**", "deployment/**", "**/*.md"]) expect(fresh).toContain(`':(exclude,glob)${ignored}'`);
+    // Everything after it is gated, and the deploy comes after the check.
+    const after = deployJob.slice(deployJob.indexOf("- uses: actions/setup-node"));
+    const gated = (after.match(/if: steps\.fresh\.outputs\.skip != 'true'/g) ?? []).length;
+    expect(gated).toBe(5); // setup-node, placeholder guard, AWS sign-in, wait for the stack, deploy
   });
 
   it("never deploys from a pull request, and keeps the deploy queue off the pull request runs", () => {

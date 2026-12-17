@@ -15,22 +15,25 @@ parameters for `APP_SECRET` and `SMTP_PASSWORD`, a log group, the Route 53 recor
 deploy workflow signs in as. It runs in the **default VPC** (public subnets, with security groups doing the
 isolating); the old stack's own VPC and its NAT gateway are not recreated.
 
-> **Status (2026-12-17): cut over; in the soak.** `https://docs.buhochile.com` now runs on the CDK stack
+> **Status (2026-12-17): cut over, old stack removed.** `https://docs.buhochile.com` runs on the CDK stack
 > `buho-docs-prod` (database restored from the final encrypted snapshot copy, `dnsCutover: true`, one task).
 > It was deployed from a local machine, not from CI.
 >
-> - **Done:** steps 0 to 3 (safety snapshot, rehearsal, park, cutover; the cutover's browser checks were
->   done too). The cutover runbook is `CUTOVER_RUNBOOK.md`.
-> - **Step 4 (rollback):** a procedure kept ready, not a step to run; it has not been needed.
-> - **Step 5 (soak), in progress:** the old Pulumi stack `elevyg/deploy-buho-docs/prod` is still deployed, with its service at
->   desired count 0 and its database, bucket and load balancer untouched, as the rollback path. Nothing of it
->   has been deleted.
-> - **Open:** step 6 (remove the old stack; planned 2026-12-22), step 7 (clean up: drop `docs-next`,
->   deploy on merge, delete `deployment/`), step 8 (rotate exposed secrets), step 9 (library updates).
->   The rehearsal database instance and `buho-docs-rehearsal-*` snapshots are also still to be deleted.
->   Each step that writes to AWS needs Dan's explicit go-ahead at the time, one step at a time.
->   The workflow does not deploy on a merge to `main` yet (design step 7).
-> - **Pulumi Cloud access ends about 2026-12-23**; see "Pulumi access" under step 6.
+> - **Done:** steps 0 to 3 (safety snapshot, rehearsal, park, cutover, with the browser checks) and step 6:
+>   the old Pulumi stack `elevyg/deploy-buho-docs/prod` was destroyed and removed the same day, after one day
+>   of soak instead of the two planned (Dan chose that). Its A record was taken out of the Pulumi state first,
+>   so that record and the `_049f4a6d...` CNAME survived. The old task definitions, the rehearsal database
+>   and the rehearsal snapshots are deleted too.
+> - **Step 4 (rollback):** no longer possible as written (the old load balancer and service are gone). The only
+>   way back is a restore from the snapshot `buho-docs-old-final-20261217` (keep it 35 days at least), with
+>   new DNS.
+> - **Kept on purpose:** snapshots `buho-docs-final-20261217-1533-enc` (keep indefinitely),
+>   `buho-docs-final-20261217-1533`, `buho-docs-old-final-20261217` and `buho-docs-safety-20261215-1936`.
+> - **Open:** step 7 (drop `docs-next`, turn on deploy on merge in PR 8, delete `deployment/`, README),
+>   step 8 (rotate exposed secrets), step 9 (library updates). Also open, Dan decides on each: leftovers that
+>   were never in Pulumi (IAM user `buho-docs-prod` with an active key, role `buho-docs-task-role-prod-6fd03f1`,
+>   ECR repository `buho-docs-repo-prod-c9c6dcb`, DB subnet group `buho-docs-db-subnet-prod-3e0e69a`, bucket
+>   `buho-docs-storage-prod-48e0e4e`).
 >
 > The step list below is kept as written for the record; read the steps already done as history.
 
@@ -487,9 +490,15 @@ It would need a rehearsal on a restored snapshot and a snapshot-before-deploy st
 
 `.github/workflows/deploy.yml`: the `test` job (type check and unit tests in `infra/`) runs on every pull
 request into `main`, with no path filter so that it can be a required check. The `deploy` job never runs on a
-pull request. **Today it runs only when started by hand from the Actions tab (`workflow_dispatch`) on
-`main`.** Design step 7 adds the `push` trigger on `main` (with `paths-ignore` for `docs/**`, `**/*.md` and
-`deployment/**`: the image is built from the whole repository, so any change to the app deploys).
+pull request. **It runs on every merge (push) to `main`, and can also be started by hand from the Actions tab
+(`workflow_dispatch`) on `main`.** The `push` trigger has `paths-ignore` for `docs/**`, `**/*.md` and
+`deployment/**` (the image is built from the whole repository, so any change to the app deploys). A change
+that does not alter the image or the template (a workflow edit, for example) still runs the job, and the
+deploy is then a no-op. GitHub does not keep waiting jobs in push order, so once a run has won the
+`deploy-prod` queue it checks whether main has since moved on in deployable files (anything outside `docs/`,
+`deployment/` and markdown); if so, that newer push has its own run, and this one skips the deploy. A hand
+start (`workflow_dispatch`) always deploys. If the newer run fails its tests, production stays on the last
+good deploy until the next green push.
 
 The job signs in with GitHub OIDC as `buho-docs-github-deploy` (no stored keys). That role trusts only
 `repo:buhochile/buho-docs:ref:refs/heads/main` and can do nothing but assume the four CDK bootstrap roles
@@ -500,7 +509,7 @@ time (`deploy-prod`, never cancelled). There is no pre-deploy snapshot step yet;
 catch-up project (step 9).
 
 **Branch protection on `main`: none, as of 2026-12-14** (no protection rule, no ruleset; the repository is
-**public**). Before turning deploy-on-merge on, Dan decides what to require. A sensible minimum: pull
+**public**). Deploy-on-merge is on, so Dan decides what to require. A sensible minimum: pull
 requests only, the `test` check required, no force pushes, no deletion. Without it, anyone who can push to
 `main` can deploy to production.
 
