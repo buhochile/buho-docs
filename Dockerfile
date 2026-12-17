@@ -5,10 +5,16 @@ FROM base AS builder
 
 WORKDIR /app
 
+# The Nx daemon cannot start in a container build and its failure surfaces as a project graph error.
+ENV NX_DAEMON=false
+
 COPY . .
 
 RUN npm install -g pnpm
 RUN pnpm install --frozen-lockfile
+# The server imports @docmost/editor-ext but Nx has no dependency edge for it, so building it first
+# avoids a race in `pnpm build` where the server compiles before editor-ext/dist exists.
+RUN pnpm editor-ext:build
 RUN pnpm build
 
 FROM base AS installer

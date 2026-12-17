@@ -1,0 +1,4 @@
+{
+  "app": "npx ts-node --prefer-ts-exts bin/buho-docs.ts",
+  "watch": { "include": ["**"], "exclude": ["README.md", "cdk*.json", "**/*.d.ts", "node_modules", "test", "cdk.out"] }
+}

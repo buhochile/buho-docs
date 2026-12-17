@@ -1,0 +1,110 @@
+name: Deploy
+
+# Tests every pull request into main. The deploy job is NOT wired to a merge yet: until design step 7
+# of docs/superpowers/specs/2026-12-14-pulumi-to-cdk-design.md, it only runs when someone starts this
+# workflow by hand from the Actions tab (on main: the role the job signs in as trusts main only).
+# See docs/CDK_DEPLOYMENT.md, "Automatic deploys from main".
+on:
+  # The "test" job is meant to be a required check for merging into main, so it must run for every
+  # pull request: no path filter here, or a pull request that skips the filter would wait for a check
+  # that never comes.
+  pull_request:
+    branches: [main]
+  # Design step 7 adds, here, the trigger that makes a merge to main deploy:
+  #   push:
+  #     branches: [main]
+  #     paths-ignore:
+  #       - "docs/**"
+  #       - "**/*.md"
+  #       - "deployment/**"
+  # (paths-ignore rather than an allow-list: the image is built from the whole repository, so any
+  # change to the app code has to deploy.)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Infra tests and type check
+        working-directory: infra
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm test
+
+  deploy:
+    needs: test
+    # Never on a pull request: those only get the tests.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # One deploy at a time; a newer run waits instead of cancelling a deploy in progress. This is on the
+    # job, not the workflow, so a pull request's test run can never push a waiting deploy out of the queue.
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # OIDC token for AWS; no stored keys
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Refuse to deploy a placeholder snapshot
+        # A deploy with the placeholder would fail at best; never let it near the database.
+        run: |
+          if grep -Eq 'snapshotIdentifier:[[:space:]]*SNAPSHOT_PLACEHOLDER' infra/lib/config.ts; then
+            echo "snapshotIdentifier in infra/lib/config.ts is still the placeholder." >&2
+            exit 1
+          fi
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: arn:aws:iam::844907194222:role/buho-docs-github-deploy
+          aws-region: us-east-1
+      - name: Wait for any stack operation still in progress
+        # If an earlier run timed out, CloudFormation keeps working after the job is cancelled,
+        # and a new update would be rejected. Read the stack status through the CDK lookup role
+        # (read-only, already assumable by the deploy role) and wait up to 20 minutes.
+        run: |
+          creds=$(aws sts assume-role \
+            --role-arn arn:aws:iam::844907194222:role/cdk-hnb659fds-lookup-role-844907194222-us-east-1 \
+            --role-session-name wait-for-stack --output json)
+          export AWS_ACCESS_KEY_ID=$(jq -r .Credentials.AccessKeyId <<<"$creds")
+          export AWS_SECRET_ACCESS_KEY=$(jq -r .Credentials.SecretAccessKey <<<"$creds")
+          export AWS_SESSION_TOKEN=$(jq -r .Credentials.SessionToken <<<"$creds")
+          echo "::add-mask::$AWS_SECRET_ACCESS_KEY"
+          echo "::add-mask::$AWS_SESSION_TOKEN"
+          for _ in $(seq 1 80); do
+            # Only "stack does not exist" means there is nothing to wait for. Any other failure
+            # (throttling, a network blip) is shown and retried; it never counts as an idle stack.
+            if status=$(aws cloudformation describe-stacks --stack-name buho-docs-prod \
+              --query 'Stacks[0].StackStatus' --output text 2>&1); then
+              :
+            elif [[ "$status" == *"does not exist"* ]]; then
+              echo "Stack does not exist yet; nothing to wait for."
+              exit 0
+            else
+              echo "Could not read the stack status, retrying: $status" >&2
+              sleep 15
+              continue
+            fi
+            case "$status" in
+              *_IN_PROGRESS) echo "Stack is $status; waiting."; sleep 15 ;;
+              *) echo "Stack is $status."; exit 0 ;;
+            esac
+          done
+          echo "Stack still busy or unreadable after 20 minutes." >&2
+          exit 1
+      - name: Deploy
+        working-directory: infra
+        run: |
+          npm ci
+          npx cdk deploy --require-approval never
