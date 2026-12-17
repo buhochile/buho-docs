@@ -236,7 +236,8 @@ So the rehearsal copy is not left running: set `desiredCount: 0` in `config.ts`,
 
 ### 3. Cutover (go-ahead needed, in the agreed and announced window)
 
-Expect 30 to 45 minutes of downtime, most of it the snapshot copy and the restore.
+Expect 30 to 45 minutes of downtime, most of it the snapshot copy and the restore. The day-of version of this
+step, with the values filled in, gates and abort points, is `CUTOVER_RUNBOOK.md`.
 
 1. Scale the old service to 0. The app is now down and its data frozen:
 
