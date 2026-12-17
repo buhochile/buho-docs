@@ -1,6 +1,6 @@
 import "@/features/editor/styles/index.css";
-import React, { useEffect, useState } from "react";
-import { EditorContent, useEditor } from "@tiptap/react";
+import React, { useEffect, useLayoutEffect } from "react";
+import { type Editor, EditorContent, useEditor } from "@tiptap/react";
 import { Document } from "@tiptap/extension-document";
 import { Heading } from "@tiptap/extension-heading";
 import { Text } from "@tiptap/extension-text";
@@ -11,16 +11,28 @@ import {
   titleEditorAtom,
 } from "@/features/editor/atoms/editor-atoms";
 import {
-  useUpdatePageMutation,
+  updatePageData,
+  useUpdateTitlePageMutation,
 } from "@/features/page/queries/page-query";
-import { useDebouncedValue } from "@mantine/hooks";
+import { useDebouncedCallback, getHotkeyHandler } from "@mantine/hooks";
+import { notifications } from "@mantine/notifications";
 import { useAtom } from "jotai";
-import { treeDataAtom } from "@/features/page/tree/atoms/tree-data-atom";
-import { updateTreeNodeName } from "@/features/page/tree/utils";
 import { useQueryEmit } from "@/features/websocket/use-query-emit.ts";
 import { History } from "@tiptap/extension-history";
 import { buildPageUrl } from "@/features/page/page.utils.ts";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import EmojiCommand from "@/features/editor/extensions/emoji-command.ts";
+import { UpdateEvent } from "@/features/websocket/types";
+import localEmitter from "@/lib/local-emitter.ts";
+import { PageEditMode } from "@/features/user/types/user.types.ts";
+import { searchSpotlight } from "@/features/search/constants.ts";
+import { platformModifierKey } from "@/lib";
+import { usePageEditMode } from "@/ee/page-verification/hooks/use-page-edit-mode";
+import {
+  focusPageEditorStart,
+  splitTitleIntoPage,
+} from "@/features/editor/title-editor.utils";
 
 export interface TitleEditorProps {
   pageId: string;
@@ -28,6 +40,7 @@ export interface TitleEditorProps {
   title: string;
   spaceSlug: string;
   editable: boolean;
+  isBase?: boolean;
 }
 
 export function TitleEditor({
@@ -36,17 +49,42 @@ export function TitleEditor({
   title,
   spaceSlug,
   editable,
+  isBase,
 }: TitleEditorProps) {
-  const [debouncedTitleState, setDebouncedTitleState] = useState(null);
-  const [debouncedTitle] = useDebouncedValue(debouncedTitleState, 500);
-  const updatePageMutation = useUpdatePageMutation();
+  const { t } = useTranslation();
+  const { mutateAsync: updateTitlePageMutationAsync } =
+    useUpdateTitlePageMutation(pageId);
   const pageEditor = useAtomValue(pageEditorAtom);
   const [, setTitleEditor] = useAtom(titleEditorAtom);
-  const [treeData, setTreeData] = useAtom(treeDataAtom);
   const emit = useQueryEmit();
   const navigate = useNavigate();
-  const [activePageId, setActivePageId] = useState(pageId);
+  // bases have no edit mode toggle, so a verification must not lock their title
+  const { editMode, isCheckingLock } = usePageEditMode(isBase ? undefined : pageId);
+  const canEditTitle = editable && !isCheckingLock && editMode === PageEditMode.Edit;
 
+  const saveTitle = useDebouncedCallback(async (editor: Editor, value: string) => {
+    try {
+      const page = await updateTitlePageMutationAsync({ pageId, title: value });
+      if (!editor.isDestroyed && page.title !== editor.getText()) return;
+      updatePageData(page);
+      const event: UpdateEvent = {
+        operation: "updateOne",
+        spaceId: page.spaceId,
+        entity: ["pages"],
+        id: page.id,
+        payload: {
+          title: page.title,
+          slugId: page.slugId,
+          parentPageId: page.parentPageId,
+          icon: page.icon,
+        },
+      };
+      localEmitter.emit("message", event);
+      emit(event);
+    } catch {
+      notifications.show({ color: "red", message: t("Failed to save page title") });
+    }
+  }, { delay: 500, flushOnUnmount: true });
 
   const titleEditor = useEditor({
     extensions: [
@@ -58,12 +96,13 @@ export function TitleEditor({
       }),
       Text,
       Placeholder.configure({
-        placeholder: "Untitled",
+        placeholder: isBase ? t("Untitled base") : t("Untitled"),
         showOnlyWhenEditable: false,
       }),
       History.configure({
         depth: 20,
       }),
+      EmojiCommand,
     ],
     onCreate({ editor }) {
       if (editor) {
@@ -72,67 +111,120 @@ export function TitleEditor({
       }
     },
     onUpdate({ editor }) {
-      const currentTitle = editor.getText();
-      setDebouncedTitleState(currentTitle);
-      setActivePageId(pageId);
+      saveTitle(editor, editor.getText());
     },
-    editable: editable,
+    editable: canEditTitle,
     content: title,
+    textDirection: "auto",
+    immediatelyRender: true,
+    shouldRerenderOnTransaction: false,
+    editorProps: {
+      attributes: {
+        "aria-label": t("Page title"),
+      },
+      handleDOMEvents: {
+        keydown: (_view, event) => {
+          if (platformModifierKey(event) && event.code === "KeyS") {
+            event.preventDefault();
+            return true;
+          }
+          if (platformModifierKey(event) && event.code === "KeyK") {
+            searchSpotlight.open();
+            return true;
+          }
+        },
+      },
+    },
   });
 
   useEffect(() => {
+    // Canonicalize only the path slug; keep query params (?row=, ?view=
+    // deep links) and the hash anchor intact.
     const pageSlug = buildPageUrl(spaceSlug, slugId, title);
-    navigate(pageSlug, { replace: true });
+    navigate(
+      {
+        pathname: pageSlug,
+        search: window.location.search,
+        hash: window.location.hash,
+      },
+      { replace: true },
+    );
   }, [title]);
 
   useEffect(() => {
-    if (debouncedTitle !== null && activePageId === pageId) {
-      updatePageMutation.mutate({
-        pageId: pageId,
-        title: debouncedTitle,
-      });
-
-      setTimeout(() => {
-        emit({
-          operation: "updateOne",
-          entity: ["pages"],
-          id: pageId,
-          payload: { title: debouncedTitle, slugId: slugId },
-        });
-      }, 50);
-
-      const newTreeData = updateTreeNodeName(treeData, pageId, debouncedTitle);
-      setTreeData(newTreeData);
-    }
-  }, [debouncedTitle]);
-
-  useEffect(() => {
-    if (titleEditor && title !== titleEditor.getText()) {
-      titleEditor.commands.setContent(title);
+    if (
+      titleEditor &&
+      !titleEditor.isDestroyed &&
+      title !== titleEditor.getText()
+    ) {
+      titleEditor.commands.setContent(title, { emitUpdate: false });
     }
   }, [pageId, title, titleEditor]);
 
   useEffect(() => {
-    setTimeout(() => {
-      titleEditor?.commands.focus("end");
-    }, 500);
+    const timer = setTimeout(() => {
+      if (!titleEditor?.isInitialized || !titleEditor.isEditable || location.hash)
+        return;
+      // Someone can already be typing in the body or using a toolbar control.
+      const active = document.activeElement;
+      if (
+        active !== document.body &&
+        !active?.matches('[role="treeitem"][aria-current="page"]')
+      ) return;
+      titleEditor.commands.focus("end", { scrollIntoView: false });
+    }, 300);
+    return () => clearTimeout(timer);
   }, [titleEditor]);
 
-  function handleTitleKeyDown(event) {
+  useLayoutEffect(() => {
+    if (titleEditor && !titleEditor.isDestroyed && titleEditor.isEditable !== canEditTitle) {
+      titleEditor.setEditable(canEditTitle, false);
+    }
+  }, [titleEditor, canEditTitle]);
+
+  const openSearchDialog = () => {
+    const event = new CustomEvent("openFindDialogFromEditor", {});
+    document.dispatchEvent(event);
+  };
+
+  function handleTitleKeyDown(event: any) {
     if (!titleEditor || !pageEditor || event.shiftKey) return;
+
+    // Prevent focus shift when IME composition is active
+    // `keyCode === 229` is added to support Safari where `isComposing` may not be reliable
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
+      return;
 
     const { key } = event;
     const { $head } = titleEditor.state.selection;
 
+    if (key === "Enter") {
+      event.preventDefault();
+      if (!titleEditor.isEditable || !pageEditor.isEditable) return;
+      splitTitleIntoPage(titleEditor, pageEditor);
+      return;
+    }
+
     const shouldFocusEditor =
-      key === "Enter" ||
-      key === "ArrowDown" ||
-      (key === "ArrowRight" && !$head.nodeAfter);
+      key === "ArrowDown" || (key === "ArrowRight" && !$head.nodeAfter);
 
     if (shouldFocusEditor) {
-      pageEditor.commands.focus("start");
+      focusPageEditorStart(pageEditor);
     }
   }
 
-  return <EditorContent editor={titleEditor} onKeyDown={handleTitleKeyDown} />;
+  return (
+    <div className="page-title">
+      <EditorContent
+        editor={titleEditor}
+        onKeyDown={(event) => {
+          // First handle the search hotkey
+          getHotkeyHandler([["mod+F", openSearchDialog]])(event);
+
+          // Then handle other key events
+          handleTitleKeyDown(event);
+        }}
+      />
+    </div>
+  );
 }

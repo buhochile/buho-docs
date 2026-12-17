@@ -1,18 +1,44 @@
+:root {
+  /* Height of the fixed PageHeader at the top of every page. Used by
+   * standalone base layout (paddingTop) and by sticky bands inside
+   * inline base embeds (top offset). One source of truth; if the
+   * page header ever changes height, edit only this. */
+  --page-header-height: 45px;
+}
+
 .ProseMirror {
   background-color: light-dark(
     var(--mantine-color-white),
     var(--mantine-color-dark-7)
   );
-  color: light-dark(
-    var(--mantine-color-default-color),
-    var(--mantine-color-dark-0)
+  /* softer than pure black and white for long reading, still above 11:1 contrast */
+  --editor-text-color: light-dark(
+    var(--mantine-color-gray-9),
+    var(--mantine-color-gray-3)
   );
+  color: var(--editor-text-color);
   font-size: var(--mantine-font-size-md);
   line-height: var(--mantine-line-height-xl);
   font-weight: 400;
+  /* Mantine's antialiased smoothing thins text on macOS; keep the system rendering for content */
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
   width: 100%;
 
-  > * + * {
+  padding-left: 3rem;
+  padding-right: 3rem;
+
+  @media (max-width: $mantine-breakpoint-sm) {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  @media print {
+    padding: 0;
+  }
+
+  /* "> * + *" without the universal sibling selector, which restyles the whole page whenever a block is added or removed */
+  > :where(:not(:first-child)) {
     margin-top: 0.75em;
   }
 
@@ -20,9 +46,14 @@
     outline: none;
   }
 
+  /* tiptap draws the gap cursor black; follow the text color so it shows in dark mode */
+  .ProseMirror-gapcursor::after {
+    border-top-color: currentColor;
+  }
+
   p {
-    margin-top: 0.65em;
-    margin-bottom: 0.65em;
+    margin-top: 0.5em;
+    margin-bottom: 0.5em;
   }
 
   ul,
@@ -40,11 +71,39 @@
 
   h1,
   h2,
-  h3,
+  h3 {
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    font-weight: 600;
+    margin-bottom: 0;
+  }
+
+  h1 strong,
+  h2 strong,
+  h3 strong {
+    font-weight: 600;
+  }
+
+  h1 {
+    font-size: 1.875rem;
+    margin-top: 1.875rem;
+  }
+
+  h2 {
+    font-size: 1.5rem;
+    margin-top: 1.5rem;
+  }
+
+  h3 {
+    font-size: 1.25rem;
+    margin-top: 1.25rem;
+  }
+
   h4,
   h5,
   h6 {
     line-height: 1.1;
+    margin-bottom: 10px;
   }
 
   code {
@@ -56,27 +115,33 @@
   }
 
   a {
-    color: light-dark(#207af1, #587da9);
-    /*font-weight: bold;*/
+    color: light-dark(var(--mantine-color-dark-4), var(--mantine-color-dark-1));
+    @mixin light {
+      border-bottom: 0.07em solid var(--mantine-color-dark-0);
+    }
+    @mixin dark {
+      border-bottom: 0.07em solid var(--mantine-color-dark-2);
+    }
+    font-weight: 500;
     text-decoration: none;
     cursor: pointer;
   }
 
   blockquote {
-    padding-left: 25px;
-    padding-right: 25px;
-    border-left: 2px solid var(--mantine-color-gray-6);
-    background-color: light-dark(
-      var(--mantine-color-gray-0),
-      var(--mantine-color-dark-8)
-    );
+    padding-left: 1rem;
+    border-left: 3px solid
+      light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-4));
     margin: 0;
   }
 
   hr {
     border: none;
-    border-top: 2px solid #ced4da;
-    margin: 2rem 0;
+    @mixin light {
+      border-top: 1px solid var(--mantine-color-gray-4);
+    }
+    @mixin dark {
+      border-top: 1px solid var(--mantine-color-dark-4);
+    }
 
     &:hover {
       cursor: pointer;
@@ -87,12 +152,20 @@
     border-top: 1px solid #68cef8;
   }
 
+  &[contenteditable="false"] hr.ProseMirror-selectednode {
+    border-top: none;
+  }
+
   .ProseMirror-selectednode {
     outline: 2px solid #70cff8;
   }
 
+  &[contenteditable="false"] .ProseMirror-selectednode {
+    outline: none;
+  }
+
   & > .react-renderer {
-    margin-top:  var(--mantine-spacing-sm);
+    margin-top: var(--mantine-spacing-sm);
     margin-bottom: var(--mantine-spacing-sm);
 
     &:first-child {
@@ -103,13 +176,18 @@
       margin-bottom: 0;
     }
 
-    &.node-callout {
-      div[style*="white-space: inherit;"] {
-        > :first-child {
-          margin: 0;
-        }
-      }
-    }
+  }
+
+  .react-renderer.node-callout div[style*="white-space: inherit;"] > :first-child {
+    margin-top: 0;
+  }
+
+  .react-renderer.node-callout div[style*="white-space: inherit;"] > :last-child {
+    margin-bottom: 0;
+  }
+
+  .react-renderer.node-callout + .react-renderer.node-callout {
+    margin-top: 0.75em;
   }
 
   .selection {
@@ -118,15 +196,34 @@
 
   .selection,
   *::selection {
-    background-color: light-dark(var(--mantine-color-gray-2), var(--mantine-color-gray-7));
+    background-color: light-dark(Highlight, var(--mantine-color-gray-7));
   }
 
   .comment-mark {
     background: rgba(255, 215, 0, 0.14);
     border-bottom: 2px solid rgb(166, 158, 12);
+
+    &.resolved {
+      background: none;
+      border-bottom: none;
+    }
   }
 
-  .resize-cursor {
+  .comment-highlight {
+    animation: flash-highlight 3s ease-out;
+  }
+
+  @keyframes flash-highlight {
+    0% {
+      background-color: #ff4d4d;
+    }
+    100% {
+      background-color: rgba(255, 215, 0, 0.14);
+    }
+  }
+
+  &.resize-cursor,
+  &.resize-cursor * {
     cursor: ew-resize;
     cursor: col-resize;
   }
@@ -145,6 +242,58 @@
     margin-left: auto;
     margin-right: auto;
   }
+
+}
+
+.ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+
+  > .link-btn {
+    cursor: pointer;
+    position: relative;
+
+  }
+
+  > .link-btn > .link-btn-content {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0;
+    position: absolute;
+    left: 5px;
+    top: 0;
+    height: 100%;
+    transition: opacity 0.15s ease;
+    display: inline-flex;
+    justify-content: center;
+    flex-direction: column;
+  }
+
+  &:hover > .link-btn > .link-btn-content,
+  > .link-btn > .link-btn-content:focus-visible {
+    opacity: 1;
+  }
+
+  .link-btn-content:is(:hover, :focus-visible)::after {
+    content: attr(aria-label);
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    padding: 4px 8px;
+    border-radius: var(--mantine-radius-sm);
+    background: light-dark(var(--mantine-color-gray-9), var(--mantine-color-gray-2));
+    color: light-dark(var(--mantine-color-white), var(--mantine-color-black));
+    font: 400 var(--mantine-font-size-xs)/1.4 var(--mantine-font-family);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+}
+
+.ProseMirror > :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: calc(80px + var(--announcement-banners-height, 0px)); /* match your header height */
 }
 
 .ProseMirror-icon {
@@ -156,7 +305,7 @@
   mask-size: 100% 100%;
   background-color: currentColor;
 
-  & -open {
+  &-open {
     --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M10 3v2H5v14h14v-5h2v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm7.586 2H13V3h8v8h-2V6.414l-7 7L10.586 12z'/%3E%3C/svg%3E");
   }
 
@@ -169,3 +318,35 @@
   background: var(--mantine-color-body);
 }
 
+.page-title .ProseMirror h1 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-top: 0;
+  margin-bottom: 0.75em;
+}
+
+/* The full-page base view positions its title with its own outer
+ * wrapper padding (so it can align with the table below). The global
+ * 3rem .ProseMirror padding-x would push the title further in than
+ * the table — drop it inside the base title wrapper only. */
+.base-page-title .ProseMirror {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* view tabs sit close under a base page's title */
+.base-page-title .ProseMirror h1 {
+  margin-bottom: 0.25em;
+}
+
+/* Definite height so the inner .tableScrollport scrolls and the sticky table
+ * header pins. Flow on print, else it emits a trailing blank page. */
+.base-page-root {
+  height: calc(100dvh - var(--app-shell-header-height, 45px));
+}
+
+@media print {
+  .base-page-root {
+    height: 100%;
+  }
+}

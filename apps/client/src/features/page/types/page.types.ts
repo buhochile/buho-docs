@@ -1,4 +1,5 @@
 import { ISpace } from "@/features/space/types/space.types.ts";
+import { CoverAttribution } from "@/features/page-cover/page-cover.types.ts";
 
 export interface IPage {
   id: string;
@@ -6,20 +7,54 @@ export interface IPage {
   title: string;
   content: string;
   icon: string;
-  coverPhoto: string;
+  coverPhoto: string | null;
+  coverPosition?: number | null;
+  coverAttribution?: CoverAttribution | null;
   parentPageId: string;
   creatorId: string;
   spaceId: string;
   workspaceId: string;
   isLocked: boolean;
-  isPublic: boolean;
-  lastModifiedById: Date;
+  isBase: boolean;
+  lastUpdatedById: string | null;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date;
   position: string;
   hasChildren: boolean;
+  canEdit?: boolean;
+  creator: ICreator;
+  lastUpdatedBy: ILastUpdatedBy | null;
+  deletedBy: IDeletedBy;
+  contributors?: IContributor[];
   space: Partial<ISpace>;
+  permissions?: {
+    canEdit: boolean;
+    hasRestriction: boolean;
+  };
+}
+
+export interface IContributor {
+  id: string;
+  name: string;
+  avatarUrl: string;
+}
+
+interface ICreator {
+  id: string;
+  name: string;
+  avatarUrl: string;
+}
+interface ILastUpdatedBy {
+  id: string;
+  name: string;
+  avatarUrl: string;
+}
+
+interface IDeletedBy {
+  id: string;
+  name: string;
+  avatarUrl: string;
 }
 
 export interface IMovePage {
@@ -30,10 +65,21 @@ export interface IMovePage {
   parentPageId?: string;
 }
 
-export interface SidebarPagesParams {
+export interface IMovePageToSpace {
+  pageId: string;
   spaceId: string;
+}
+
+export interface ICopyPageToSpace {
+  pageId: string;
+  spaceId?: string;
+}
+
+export interface SidebarPagesParams {
+  spaceId?: string;
   pageId?: string;
-  page?: number; // pagination
+  cursor?: string;
+  limit?: number;
 }
 
 export interface IPageInput {
@@ -41,16 +87,21 @@ export interface IPageInput {
   title: string;
   parentPageId: string;
   icon: string;
-  coverPhoto: string;
+  coverPhoto: string | null;
+  coverPosition: number | null;
   position: string;
+  isLocked: boolean;
 }
 
 export interface IExportPageParams {
   pageId: string;
   format: ExportFormat;
+  includeChildren?: boolean;
+  includeAttachments?: boolean;
 }
 
 export enum ExportFormat {
   HTML = "html",
   Markdown = "markdown",
+  Docx = "docx",
 }

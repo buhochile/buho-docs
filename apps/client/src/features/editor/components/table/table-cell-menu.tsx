@@ -1,6 +1,4 @@
-import { BubbleMenu as BaseBubbleMenu } from "@tiptap/react";
-import React, { useCallback } from "react";
-
+import React, { useCallback, type JSX } from "react";
 import {
   EditorMenuProps,
   ShouldShowProps,
@@ -12,10 +10,17 @@ import {
   IconColumnRemove,
   IconRowRemove,
   IconSquareToggle,
+  IconTableRow,
 } from "@tabler/icons-react";
+import { useTranslation } from "react-i18next";
+import { TableBackgroundColor } from "./table-background-color";
+import { TableTextAlignment } from "./table-text-alignment";
+import { NodeBubbleMenu } from "@/features/editor/components/bubble-menu/node-bubble-menu";
+import classes from "../common/toolbar-menu.module.css";
 
 export const TableCellMenu = React.memo(
   ({ editor, appendTo }: EditorMenuProps): JSX.Element => {
+    const { t } = useTranslation();
     const shouldShow = useCallback(
       ({ view, state, from }: ShouldShowProps) => {
         if (!state) {
@@ -24,7 +29,7 @@ export const TableCellMenu = React.memo(
 
         return isCellSelection(state.selection);
       },
-      [editor],
+      [editor]
     );
 
     const mergeCells = useCallback(() => {
@@ -43,68 +48,96 @@ export const TableCellMenu = React.memo(
       editor.chain().focus().deleteRow().run();
     }, [editor]);
 
+    const toggleHeaderCell = useCallback(() => {
+      editor.chain().focus().toggleHeaderCell().run();
+    }, [editor]);
+
     return (
-      <BaseBubbleMenu
+      <NodeBubbleMenu
         editor={editor}
         pluginKey="table-cell-menu"
         updateDelay={0}
-        tippyOptions={{
-          appendTo: () => {
-            return appendTo?.current;
+        appendTo={() => {
+          return appendTo?.current;
+        }}
+        ref={(element) => {
+          element.style.zIndex = "99";
+        }}
+        options={{
+          offset: {
+            mainAxis: 15,
           },
-          offset: [0, 15],
-          zIndex: 99,
         }}
         shouldShow={shouldShow}
       >
-        <ActionIcon.Group>
-          <Tooltip position="top" label="Merge cells">
+        <div className={classes.toolbar}>
+          <TableBackgroundColor editor={editor} />
+          <TableTextAlignment editor={editor} />
+
+          <div className={classes.divider} />
+
+          <Tooltip position="top" label={t("Merge cells")}>
             <ActionIcon
               onClick={mergeCells}
-              variant="default"
+              variant="subtle"
               size="lg"
-              aria-label="Merge cells"
+              aria-label={t("Merge cells")}
             >
               <IconBoxMargin size={18} />
             </ActionIcon>
           </Tooltip>
 
-          <Tooltip position="top" label="Split cell">
+          <Tooltip position="top" label={t("Split cell")}>
             <ActionIcon
               onClick={splitCell}
-              variant="default"
+              variant="subtle"
               size="lg"
-              aria-label="Split cell"
+              aria-label={t("Split cell")}
             >
               <IconSquareToggle size={18} />
             </ActionIcon>
           </Tooltip>
 
-          <Tooltip position="top" label="Delete column">
+          <div className={classes.divider} />
+
+          <Tooltip position="top" label={t("Delete column")}>
             <ActionIcon
               onClick={deleteColumn}
-              variant="default"
+              variant="subtle"
               size="lg"
-              aria-label="Delete column"
+              aria-label={t("Delete column")}
             >
               <IconColumnRemove size={18} />
             </ActionIcon>
           </Tooltip>
 
-          <Tooltip position="top" label="Delete row">
+          <Tooltip position="top" label={t("Delete row")}>
             <ActionIcon
               onClick={deleteRow}
-              variant="default"
+              variant="subtle"
               size="lg"
-              aria-label="Delete row"
+              aria-label={t("Delete row")}
             >
               <IconRowRemove size={18} />
             </ActionIcon>
           </Tooltip>
-        </ActionIcon.Group>
-      </BaseBubbleMenu>
+
+          <div className={classes.divider} />
+
+          <Tooltip position="top" label={t("Toggle header cell")}>
+            <ActionIcon
+              onClick={toggleHeaderCell}
+              variant="subtle"
+              size="lg"
+              aria-label={t("Toggle header cell")}
+            >
+              <IconTableRow size={18} />
+            </ActionIcon>
+          </Tooltip>
+        </div>
+      </NodeBubbleMenu>
     );
-  },
+  }
 );
 
 export default TableCellMenu;

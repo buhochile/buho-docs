@@ -1,11 +1,13 @@
 import { useWorkspacePublicDataQuery } from "@/features/workspace/queries/workspace-query.ts";
 import { SetupWorkspaceForm } from "@/features/auth/components/setup-workspace-form.tsx";
-import { Helmet } from "react-helmet-async";
 import React, { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import {getAppName} from "@/lib/config.ts";
+import APP_ROUTE from "@/lib/app-route.ts";
+import { useTranslation } from "react-i18next";
+import { DocumentTitle } from "@/components/ui/document-title.tsx";
 
 export default function SetupWorkspace() {
+  const { t } = useTranslation();
   const {
     data: workspace,
     isLoading,
@@ -16,10 +18,10 @@ export default function SetupWorkspace() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!isLoading && !isError && workspace) {
-      navigate("/");
+    if (!isLoading && workspace) {
+      navigate(APP_ROUTE.AUTH.LOGIN);
     }
-  }, [isLoading, isError, workspace]);
+  }, [isLoading, workspace]);
 
   if (isLoading) {
     return <div></div>;
@@ -32,9 +34,7 @@ export default function SetupWorkspace() {
   ) {
     return (
       <>
-        <Helmet>
-          <title>Setup Workspace - {getAppName()}</title>
-        </Helmet>
+        <DocumentTitle title={t("Setup Workspace")} />
         <SetupWorkspaceForm />
       </>
     );

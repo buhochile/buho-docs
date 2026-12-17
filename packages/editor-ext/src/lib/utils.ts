@@ -1,9 +1,15 @@
-// @ts-nocheck
-import { Editor, findParentNode, isTextSelection } from "@tiptap/core";
-import { Selection, Transaction } from "@tiptap/pm/state";
+import {
+  Editor,
+  findParentNode,
+  isTextSelection,
+  NodeWithPos,
+} from "@tiptap/core";
+import { EditorState, Selection, Transaction } from "@tiptap/pm/state";
+import { EditorView } from "@tiptap/pm/view";
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import { Node, ResolvedPos } from "@tiptap/pm/model";
-import Table from "@tiptap/extension-table";
+import { sanitizeUrl as braintreeSanitizeUrl } from "@braintree/sanitize-url";
+import { customAlphabet } from "nanoid";
 
 export const isRectSelected = (rect: any) => (selection: CellSelection) => {
   const map = TableMap.get(selection.$anchorCell.node(-1));
@@ -286,11 +292,7 @@ export const isColumnGripSelected = ({
   const nodeDOM = view.nodeDOM(from) as HTMLElement;
   const node = nodeDOM || domAtPos;
 
-  if (
-    !editor.isActive(Table.name) ||
-    !node ||
-    isTableSelected(state.selection)
-  ) {
+  if (!editor.isActive("table") || !node || isTableSelected(state.selection)) {
     return false;
   }
 
@@ -323,11 +325,7 @@ export const isRowGripSelected = ({
   const nodeDOM = view.nodeDOM(from) as HTMLElement;
   const node = nodeDOM || domAtPos;
 
-  if (
-    !editor.isActive(Table.name) ||
-    !node ||
-    isTableSelected(state.selection)
-  ) {
+  if (!editor.isActive("table") || !node || isTableSelected(state.selection)) {
     return false;
   }
 
@@ -344,6 +342,15 @@ export const isRowGripSelected = ({
 
   return !!gripRow;
 };
+
+// TipTap's `editor.view` proxy throws if accessed before mount or after destroy.
+// Guard floating-menu callbacks (getReferencedVirtualElement, shouldShow) with
+// this before touching `editor.view.nodeDOM(...)`.
+export function isEditorReady(
+  editor: Editor | null | undefined,
+): editor is Editor {
+  return !!editor && editor.isInitialized;
+}
 
 export function isTextSelected(editor: Editor) {
   const {
@@ -378,4 +385,100 @@ export function setAttributes(
 
 export function icon(name: string) {
   return `<span class="ProseMirror-icon ProseMirror-icon-${name}"></span>`;
+}
+
+export function sanitizeUrl(url: string | undefined): string {
+  if (!url) return "";
+
+  // Checked and kept as given, since the sanitizer's output decodes percent-escapes.
+  return braintreeSanitizeUrl(url) === "about:blank" ? "" : url.trim();
+}
+
+export function isHttpUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+// Only web urls survive, kept as given because sanitizeUrl decodes percent-escapes.
+export function sanitizeHttpUrl(url: string | null | undefined): string {
+  const trimmed = url?.trim() ?? "";
+  return isHttpUrl(trimmed) && isHttpUrl(sanitizeUrl(trimmed)) ? trimmed : "";
+}
+
+export function isInternalFileUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  const normalized = url.trim();
+  return normalized.startsWith("/api/files/") || normalized.startsWith("/files/");
+}
+
+// app file urls, plus the files/ path an export with attachments points to
+export function renderableFileUrl(url: string | undefined): string {
+  return isInternalFileUrl(url) || url?.trim().startsWith("files/")
+    ? sanitizeUrl(url)
+    : "";
+}
+
+const alphabet = "abcdefghijklmnopqrstuvwxyz";
+export const generateNodeId = customAlphabet(alphabet, 12);
+
+export async function copyToClipboard(text: string): Promise<boolean> {
+  if (navigator.clipboard) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Some browsers expose the Clipboard API but disallow writes.
+    }
+  }
+  try {
+    return execCommandCopy(text);
+  } catch {
+    return false;
+  }
+}
+
+export function execCommandCopy(text: string): boolean {
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.style.position = "fixed";
+  textarea.style.left = "-9999px";
+  textarea.style.top = "-9999px";
+  document.body.appendChild(textarea);
+  try {
+    textarea.select();
+    return document.execCommand("copy");
+  } finally {
+    textarea.remove();
+  }
+}
+
+// findChildren that walks a top-level block once: nodes never change, so what
+// was found inside a block holds for as long as the document keeps that block.
+export function createFindChildren(predicate: (node: Node) => boolean) {
+  const foundInBlock = new WeakMap<Node, NodeWithPos[]>();
+
+  return (doc: Node): NodeWithPos[] => {
+    const found: NodeWithPos[] = [];
+
+    doc.forEach((block, offset) => {
+      let inBlock = foundInBlock.get(block);
+      if (!inBlock) {
+        inBlock = predicate(block) ? [{ node: block, pos: 0 }] : [];
+        block.descendants((node, pos) => {
+          if (predicate(node)) inBlock.push({ node, pos: pos + 1 });
+        });
+        foundInBlock.set(block, inBlock);
+      }
+      for (const { node, pos } of inBlock) {
+        found.push({ node, pos: offset + pos });
+      }
+    });
+
+    return found;
+  };
 }

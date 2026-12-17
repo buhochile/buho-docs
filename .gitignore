@@ -1,7 +1,9 @@
 .env
+.env.dev
+.env.prod
 data
 # compiled output
-/dist
+dist
 /node_modules
 
 # Logs

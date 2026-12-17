@@ -2,11 +2,19 @@
   "name": "@docmost/editor-ext",
   "homepage": "https://docmost.com",
   "private": true,
+  "sideEffects": false,
   "scripts": {
     "build": "tsc --build",
     "dev": "tsc --watch"
   },
   "main": "dist/index.js",
   "module": "./src/index.ts",
-  "types": "dist/index.d.ts"
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "marked": "17.0.5",
+    "validator": "13.15.23"
+  },
+  "devDependencies": {
+    "@types/validator": "13.15.10"
+  }
 }
