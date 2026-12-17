@@ -37,8 +37,10 @@ Do these the day before and again an hour before.
 - [ ] Laptop on power, sleep and hibernate off for the whole window, lid open. The rehearsal deploy "took 4.5
       hours" because the laptop slept. Network stable.
 - [ ] `aws sts get-caller-identity` shows account `844907194222`, region `us-east-1`.
-- [ ] On branch `chore/pulumi-to-cdk`, working tree clean, `cd infra && npm test` passes.
-- [ ] `cd infra && npx cdk diff` says "There were no differences". Anything else means the stack drifted since
+- [ ] On branch `chore/pulumi-to-cdk`, working tree clean, `(cd infra && npm test)` passes. Every command in
+      this runbook is run from the repo root; `(cd infra && ...)` in parentheses runs in a subshell and
+      leaves you in the root.
+- [ ] `(cd infra && npx cdk diff)` says "There were no differences". Anything else means the stack drifted since
       the park: find out why before the window.
 - [ ] Old app healthy: `curl -s https://docs.buhochile.com/api/health`, old database `available`.
 - [ ] The rollback files exist outside the repo, in
@@ -78,6 +80,11 @@ curl -s -o /dev/null -w '%{http_code}\n' https://docs.buhochile.com/api/health  
 ### 2. Final snapshot and encrypted copy
 
 Do it by hand, not with `npm run snapshot`: the script hung twice after the snapshot was `available`.
+
+The block has no `set -e` and no `&&` between lines (do not add `set -e` to an interactive shell: a failure
+can close the session). **If a `wait` line fails or times out (30 minutes), do not run the `copy-db-snapshot`
+line after it.** Poll `aws rds describe-db-snapshots --db-snapshot-identifier $SNAP --query
+"DBSnapshots[0].Status" --output text` until it says `available`, then carry on with the next line.
 
 ```bash
 SNAP=buho-docs-final-$(date -u +%Y%m%d-%H%M)
@@ -131,8 +138,8 @@ files since, but old and new must be equal.
    - `dnsCutover`: `true`
 3. In `infra/test/config.test.ts` update the test that pins the rehearsal values (the one named "is in
    rehearsal mode ... parked at desired count 0") to the final ones: the new snapshot id, `"final"`, `true`, `1`.
-   Run `cd infra && npm test && npx tsc --noEmit`.
-4. `npx cdk diff`. It must show, and only show:
+   Run `(cd infra && npm test && npx tsc --noEmit)`.
+4. `(cd infra && npx cdk diff)`. It must show, and only show:
    - `AWS::RDS::DBInstance` **replaced**: `DBSnapshotIdentifier` rehearsal copy to the final copy, deletion
      protection on, retain policies (`CDK_DEPLOYMENT.md`, "Reading `cdk diff` for a database replacement");
    - the new A record `docs.buhochile.com` (`ServiceRecord`);
@@ -149,7 +156,7 @@ else has changed in DNS).
 
 ```bash
 (cd "$CUT" && aws route53 change-resource-record-sets --hosted-zone-id $ZONE --change-batch file://delete-old-record.json)
-npx cdk deploy --require-approval never     # from the repo's infra/ folder
+(cd infra && npx cdk deploy --require-approval never)
 ```
 
 Go straight from the delete to the deploy; the app is down anyway.

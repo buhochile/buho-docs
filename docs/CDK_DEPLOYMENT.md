@@ -15,13 +15,23 @@ parameters for `APP_SECRET` and `SMTP_PASSWORD`, a log group, the Route 53 recor
 deploy workflow signs in as. It runs in the **default VPC** (public subnets, with security groups doing the
 isolating); the old stack's own VPC and its NAT gateway are not recreated.
 
-> **Status (2026-12-14): nothing deployed yet.** The CDK app, its tests, the snapshot and secrets-copy
-> scripts and the deploy workflow are written and committed on the branch `chore/pulumi-to-cdk`. No AWS
-> resource has been created or changed by this work (everything done against AWS so far was read-only).
-> `https://docs.buhochile.com` still runs on the old Pulumi stack `elevyg/deploy-buho-docs/prod`.
-> Migration steps 0 to 9 below are all **open**. Each step that writes to AWS needs Dan's explicit go-ahead
-> at the time, one step at a time. The workflow does not deploy on a merge to `main` yet (design step 7).
-> **Pulumi Cloud access ends about 2026-12-23**; see "Pulumi access" under step 6.
+> **Status (2026-12-17): cut over; in the soak.** `https://docs.buhochile.com` now runs on the CDK stack
+> `buho-docs-prod` (database restored from the final encrypted snapshot copy, `dnsCutover: true`, one task).
+> It was deployed from a local machine, not from CI.
+>
+> - **Done:** steps 0 to 5 (snapshot, rehearsal, park, cutover, browser checks). Step 5's runbook is
+>   `CUTOVER_RUNBOOK.md`.
+> - **Soak:** the old Pulumi stack `elevyg/deploy-buho-docs/prod` is still deployed, with its service at
+>   desired count 0 and its database, bucket and load balancer untouched, as the rollback path. Nothing of it
+>   has been deleted.
+> - **Open:** step 6 (remove the old stack; planned 2026-12-22), step 7 (clean up: drop `docs-next`,
+>   deploy on merge, delete `deployment/`), step 8 (rotate exposed secrets), step 9 (library updates).
+>   The rehearsal database instance and `buho-docs-rehearsal-*` snapshots are also still to be deleted.
+>   Each step that writes to AWS needs Dan's explicit go-ahead at the time, one step at a time.
+>   The workflow does not deploy on a merge to `main` yet (design step 7).
+> - **Pulumi Cloud access ends about 2026-12-23**; see "Pulumi access" under step 6.
+>
+> The step list below is kept as written for the record; read the steps already done as history.
 
 ## Prerequisites
 
@@ -389,8 +399,18 @@ while the record could still need to point at it.
   aws rds wait db-snapshot-available --db-snapshot-identifier buho-docs-old-final-<yyyymmdd>
   ```
 
-- Confirm the new bucket holds every object the old one does (`aws s3 ls ... --recursive --summarize` on
-  both; compare counts and sizes, and spot-check a few keys).
+- Confirm the new bucket holds every object the old one does. Compare the full key lists, not only counts and
+  sizes (equal counts and sizes can hide one missing object and one different object of the same size):
+
+  ```bash
+  aws s3 ls s3://<old-bucket> --recursive | awk '{print $4}' | sort > old-keys.txt
+  aws s3 ls s3://<new-bucket> --recursive | awk '{print $4}' | sort > new-keys.txt
+  diff old-keys.txt new-keys.txt && echo "same keys"
+  ```
+
+  (Keys containing spaces need a different tool; for those use `aws s3api list-objects-v2 --query "Contents[].Key"`.)
+  Keep the count and size check (`--summarize`) as a second check. Empty the old bucket only when the key
+  lists match.
 - **Never deleted, by either path:** the A record `docs.buhochile.com` (by now CloudFormation's, though
   Pulumi's state still lists a record of that name) and the CNAME `_049f4a6d6e04525783b24675d8ba4029.docs.buhochile.com`.
 

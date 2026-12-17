@@ -33,10 +33,18 @@ async function readSourceValues(): Promise<Map<string, string>> {
   return kept;
 }
 
+const accountId = async () => (await sts.send(new GetCallerIdentityCommand({}))).Account ?? "unknown";
+
 async function main() {
+  // Check the account before the old task definition is read, so a wrong account never loads its secrets.
+  // copySecrets checks again; that guard stays.
+  const account = await accountId();
+  if (account !== prodConfig.account) {
+    throw new Error(`Refusing to run: AWS account is ${account}, expected ${prodConfig.account}.`);
+  }
   const source = await readSourceValues();
   const deps: CopyDeps = {
-    accountId: async () => (await sts.send(new GetCallerIdentityCommand({}))).Account ?? "unknown",
+    accountId,
     getSourceValue: async (envName) => source.get(envName),
     getParameter: async (name) => {
       try {
