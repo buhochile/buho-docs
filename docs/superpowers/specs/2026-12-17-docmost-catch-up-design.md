@@ -49,7 +49,7 @@ months behind today. It is a dead end, not a catch-up.
 
 ## What was found
 
-- **Fork point:** upstream `978fadd6` (2024-10-26), v0.4.1. Upstream v0.98.1 is **1,072 commits ahead**
+- **Fork point:** upstream `978fadd6` (2024-10-26), five commits after the v0.4.1 tag (2024-10-11). Upstream v0.98.1 is **1,072 commits ahead**
   (the number in the 2026-12-14 note was 1,067; upstream moved).
 - **The fork's own changes to the app are tiny:** 24 changed lines across six client files (app name, some
   Spanish text): `apps/client/index.html`, `app-header.tsx`, `home-tabs.tsx`, `space-grid.tsx`,
