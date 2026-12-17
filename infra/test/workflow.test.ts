@@ -47,7 +47,28 @@ describe("deploy workflow", () => {
     // Everything after it is gated, and the deploy comes after the check.
     const after = deployJob.slice(deployJob.indexOf("- uses: actions/setup-node"));
     const gated = (after.match(/if: steps\.fresh\.outputs\.skip != 'true'/g) ?? []).length;
-    expect(gated).toBe(5); // setup-node, placeholder guard, AWS sign-in, wait for the stack, deploy
+    expect(gated).toBe(6); // setup-node, placeholder guard, AWS sign-in, wait for the stack, snapshot, deploy
+  });
+
+  it("snapshots the database before the deploy, fails closed, and keeps only the newest ten", () => {
+    const snapAt = deployJob.indexOf("- name: Snapshot the database before deploying");
+    const deployAt = deployJob.indexOf("- name: Deploy");
+    expect(snapAt).toBeGreaterThan(-1);
+    // After the AWS sign-in and the wait for the stack, before the deploy.
+    expect(snapAt).toBeGreaterThan(deployJob.indexOf("configure-aws-credentials"));
+    expect(snapAt).toBeGreaterThan(deployJob.indexOf("- name: Wait for any stack operation"));
+    expect(snapAt).toBeLessThan(deployAt);
+    const snap = deployJob.slice(snapAt, deployAt);
+    expect(snap).toContain("aws rds create-db-snapshot");
+    expect(snap).toContain("aws rds wait db-snapshot-available");
+    expect(snap).toContain("buho-docs-predeploy-");
+    // The instance is read from the stack, and anything but "stack does not exist" stops the deploy.
+    expect(snap).toContain("OutputKey=='DatabaseEndpoint'");
+    expect(snap).toContain('"does not exist"');
+    expect(snap).toContain("exit 1");
+    // Pruning keeps ten and only ever names snapshots with the pre-deploy prefix.
+    expect(snap).toContain("head -n -10");
+    expect(snap).toContain("starts_with(DBSnapshotIdentifier, 'buho-docs-predeploy-')");
   });
 
   it("never deploys from a pull request, and keeps the deploy queue off the pull request runs", () => {
