@@ -46,8 +46,8 @@ describe("GitHub deploy role", () => {
     expect(Object.keys(template.findResources("AWS::IAM::OIDCProvider"))).toEqual([]);
   });
 
-  it("can assume the four CDK bootstrap roles, and nothing else", () => {
-    const all = policyStatements();
+  it("can assume the four CDK bootstrap roles", () => {
+    const all = policyStatements().filter((s) => actions(s).includes("sts:AssumeRole"));
     expect(all).toHaveLength(1);
     expect(all[0].Effect).toBe("Allow");
     expect(actions(all[0])).toEqual(["sts:AssumeRole"]);
@@ -56,6 +56,22 @@ describe("GitHub deploy role", () => {
         .map((kind) => JSON.stringify(`arn:aws:iam::${ACCOUNT}:role/cdk-hnb659fds-${kind}-role-${ACCOUNT}-us-east-1`))
         .sort(),
     );
+  });
+
+  it("can do nothing else but handle the pre-deploy database snapshots", () => {
+    const rds = policyStatements().filter((s) => !actions(s).includes("sts:AssumeRole"));
+    expect(rds).toHaveLength(3); // one statement per action, so none can hide behind another
+    expect(rds.every((s) => s.Effect === "Allow")).toBe(true);
+    const byAction = Object.fromEntries(rds.map((s) => [actions(s).join(","), s.Resource]));
+    expect(Object.keys(byAction).sort()).toEqual(["rds:CreateDBSnapshot", "rds:DeleteDBSnapshot", "rds:DescribeDBSnapshots"]);
+    const snap = `arn:aws:rds:us-east-1:${ACCOUNT}:snapshot:buho-docs-predeploy-*`;
+    expect(byAction["rds:CreateDBSnapshot"]).toEqual([
+      `arn:aws:rds:us-east-1:${ACCOUNT}:db:buho-docs-prod-databaseinstance*`,
+      snap,
+    ]);
+    // Deleting is limited to snapshots with the pre-deploy prefix: never the final or the safety snapshots.
+    expect(byAction["rds:DeleteDBSnapshot"]).toBe(snap);
+    expect(byAction["rds:DescribeDBSnapshots"]).toBe("*");
   });
 
   it("has no managed policies", () => {
