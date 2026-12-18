@@ -107,13 +107,14 @@ months behind today. It is a dead end, not a catch-up.
    (merge it and let its deploy finish), then PR 14 adds the step. A manual `npx cdk deploy` with an
    operator's credentials would also work. (buho-analytics has a comparable step.)
 
-   **Write boundary: decision for Dan, open.** The snapshot does not stop writes: the deploy runs `cdk deploy`
+   **Write boundary: decided by Dan on 2026-12-18: (a), accept the loss.** The snapshot does not stop writes: the deploy runs `cdk deploy`
    while the old task is still serving, so edits saved between the snapshot and the moment the new version
    takes over are lost if the deploy is rolled back by restoring the snapshot. Either (a) **accept that loss**
    and record it: the window is the snapshot (a few minutes) plus the deploy, on a quiet evening after an
    announcement; or (b) **stop writes first**: set `desiredCount: 0` (or announce a freeze) before the snapshot
    and keep the service stopped until the migrations have succeeded, which makes the downtime longer but the
-   rollback lossless. This design does not choose; PR 14's step does (a), the default for every deploy.
+   rollback lossless. Dan accepted (a) ("what is done is ok"): PR 14's step does (a), the default for every deploy. Choose (b) again only for a deploy that
+   changes the database in ways that cannot be undone, and only by deciding so beforehand.
 5. **Deploy on a quiet evening**, announced the way the cutover was. Deploy-on-merge means the merge is the
    deploy, so the catch-up PR should say so loudly, as PR 9 did. The first start migrates 54 migrations; the
    rehearsal (below) took about 3 seconds on a copy of the real data, far inside the 120 s health-check grace
