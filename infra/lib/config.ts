@@ -20,14 +20,6 @@ export interface RedisConfig {
   port: number;
 }
 
-/** Names of the old Pulumi-made resources. Used by the scripts only; the stack never refers to them. */
-export interface LegacyConfig {
-  clusterName: string;
-  serviceName: string;
-  databaseInstanceId: string;
-  bucketName: string;
-}
-
 export interface DocsConfig {
   project: string;
   environment: string;
@@ -70,7 +62,6 @@ export interface DocsConfig {
    * There is no AWS_S3_ACCESS_KEY_ID: the task role is used. CLOUD stays unset.
    */
   appEnv: Record<string, string>;
-  legacy: LegacyConfig;
 }
 
 export const prodConfig: DocsConfig = {
@@ -116,11 +107,5 @@ export const prodConfig: DocsConfig = {
     AWS_S3_REGION: "us-east-1",
     AWS_S3_ENDPOINT: "https://s3.us-east-1.amazonaws.com",
     AWS_S3_FORCE_PATH_STYLE: "false",
-  },
-  legacy: {
-    clusterName: "buho-docs-prod-cluster-436cacb",
-    serviceName: "buho-docs-prod-service-cb67a80",
-    databaseInstanceId: "buho-docs-postgres-prod9576f2b",
-    bucketName: "buho-docs-prod-s3",
   },
 };

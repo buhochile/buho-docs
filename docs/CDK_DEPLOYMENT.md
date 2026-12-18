@@ -93,7 +93,8 @@ Non-secret settings are in `infra/lib/config.ts`. There are no secrets in the re
   anywhere (the generated password is letters, digits and underscores, so it needs no URL escaping).
 - `APP_SECRET` and `SMTP_PASSWORD` are SSM SecureString parameters `/buho-docs/prod/APP_SECRET` and
   `/buho-docs/prod/SMTP_PASSWORD`. The stack refers to them by name; it never holds a value. The
-  `copy-secrets` script (step 1) creates them from the live task definition without printing anything.
+  `copy-secrets` script (step 1, since removed) created them from the live task definition without printing
+  anything.
   To change one later, put a new value with `aws ssm put-parameter --overwrite` and restart the service
   (`aws ecs update-service --force-new-deployment`); the value must not go into a command line you share.
 - To look at the database or the app, use ECS Exec into the service container (the service has it on). The
@@ -143,6 +144,12 @@ instance is not what the new one will hold.
   running instance too (commands in steps 1 and 3).
 
 ## Migration from Pulumi
+
+> **Historical record.** The migration is finished. The helper scripts it used (`npm run snapshot`, `npm run
+> copy-secrets`) and the `legacy` names in `infra/lib/config.ts` were removed afterwards, together with the SDK
+> packages they needed. They are in the git history, at commit `47436ab9d` and earlier, if they are ever wanted
+> again. Day-to-day snapshots are taken by the deploy workflow (see "Pre-deploy snapshots"); a manual one is a
+> single `aws rds create-db-snapshot`. The commands below are kept as they were run.
 
 Old and new stacks run side by side until the old one is removed. Steps 0 to 2 change nothing users can
 see. Steps 0 to 3, 6 and 8 change production, and each needs Dan's explicit go-ahead at the time. Step 3

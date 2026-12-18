@@ -32,7 +32,6 @@ export interface DocsStackProps extends StackProps {
  */
 export const IMAGE_EXCLUDES: string[] = [
   "infra",
-  "deployment",
   "docs",
   ".github",
   "cdk.out",

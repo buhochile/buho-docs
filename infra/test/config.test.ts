@@ -24,12 +24,6 @@ describe("prodConfig", () => {
       dbStorageGb: 20,
       dbEngineVersion: "16.13",
       redis: { nodeType: "cache.t3.micro", engineVersion: "7.1", port: 6379 },
-      legacy: {
-        clusterName: "buho-docs-prod-cluster-436cacb",
-        serviceName: "buho-docs-prod-service-cb67a80",
-        databaseInstanceId: "buho-docs-postgres-prod9576f2b",
-        bucketName: "buho-docs-prod-s3",
-      },
     });
   });
 
