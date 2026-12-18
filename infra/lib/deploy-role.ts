@@ -62,6 +62,14 @@ export function createDeployRole(scope: Construct, props: DeployRoleProps): iam.
       resources: [`arn:aws:rds:${region}:${account}:snapshot:${PREDEPLOY_SNAPSHOT_PREFIX}*`],
     }),
   );
+  // CreateDBSnapshot also tags the new snapshot (it copies the instance's tags), which RDS checks as a separate
+  // action on the new snapshot; found when the first real run was denied. Limited to the same prefix.
+  role.addToPolicy(
+    new iam.PolicyStatement({
+      actions: ["rds:AddTagsToResource"],
+      resources: [`arn:aws:rds:${region}:${account}:snapshot:${PREDEPLOY_SNAPSHOT_PREFIX}*`],
+    }),
+  );
   role.addToPolicy(new iam.PolicyStatement({ actions: ["rds:DescribeDBSnapshots"], resources: ["*"] }));
   return role;
 }
