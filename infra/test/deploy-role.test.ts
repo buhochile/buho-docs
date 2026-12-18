@@ -60,10 +60,15 @@ describe("GitHub deploy role", () => {
 
   it("can do nothing else but handle the pre-deploy database snapshots", () => {
     const rds = policyStatements().filter((s) => !actions(s).includes("sts:AssumeRole"));
-    expect(rds).toHaveLength(3); // one statement per action, so none can hide behind another
+    expect(rds).toHaveLength(4); // one statement per action, so none can hide behind another
     expect(rds.every((s) => s.Effect === "Allow")).toBe(true);
     const byAction = Object.fromEntries(rds.map((s) => [actions(s).join(","), s.Resource]));
-    expect(Object.keys(byAction).sort()).toEqual(["rds:CreateDBSnapshot", "rds:DeleteDBSnapshot", "rds:DescribeDBSnapshots"]);
+    expect(Object.keys(byAction).sort()).toEqual([
+      "rds:AddTagsToResource",
+      "rds:CreateDBSnapshot",
+      "rds:DeleteDBSnapshot",
+      "rds:DescribeDBSnapshots",
+    ]);
     const snap = `arn:aws:rds:us-east-1:${ACCOUNT}:snapshot:buho-docs-predeploy-*`;
     expect(byAction["rds:CreateDBSnapshot"]).toEqual([
       `arn:aws:rds:us-east-1:${ACCOUNT}:db:buho-docs-prod-databaseinstance*`,
@@ -71,6 +76,8 @@ describe("GitHub deploy role", () => {
     ]);
     // Deleting is limited to snapshots with the pre-deploy prefix: never the final or the safety snapshots.
     expect(byAction["rds:DeleteDBSnapshot"]).toBe(snap);
+    // Tagging (done by CreateDBSnapshot on the new snapshot) is limited to the same prefix.
+    expect(byAction["rds:AddTagsToResource"]).toBe(snap);
     expect(byAction["rds:DescribeDBSnapshots"]).toBe("*");
   });
 
