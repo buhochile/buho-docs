@@ -22,8 +22,8 @@ describe("image", () => {
     expect(images[0].source.dockerFile ?? "Dockerfile").toBe("Dockerfile");
   });
 
-  it("leaves out what the image does not use: infra, deployment, docs, .github, cdk.out", () => {
-    for (const excluded of ["infra", "deployment", "docs", ".github", "cdk.out"]) {
+  it("leaves out what the image does not use: infra, docs, .github, cdk.out", () => {
+    for (const excluded of ["infra", "docs", ".github", "cdk.out"]) {
       expect(IMAGE_EXCLUDES).toContain(excluded);
     }
   });
@@ -49,12 +49,11 @@ describe("image excludes", () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it("keeps the image hash when only infra, docs, workflows, Pulumi code, dependencies or build output change", () => {
+  it("keeps the image hash when only infra, docs, workflows, dependencies or build output change", () => {
     const before = hash();
     write("infra/lib/config.ts", "changed");
     write("docs/guide.md", "changed");
     write(".github/workflows/deploy.yml", "changed");
-    write("deployment/index.ts", "changed");
     write("cdk.out/manifest.json", "changed");
     // Root files the image build never reads: editing one must not restart production.
     for (const rootFile of ["README.md", "LICENSE", ".env.example", "docker-compose.yml", ".nvmrc", ".gitignore"]) {

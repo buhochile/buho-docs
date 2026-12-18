@@ -24,11 +24,11 @@ describe("deploy workflow", () => {
     expect(pr).not.toMatch(/paths/);
   });
 
-  it("deploys on a merge to main, except for changes that only touch docs, markdown or deployment/", () => {
+  it("deploys on a merge to main, except for changes that only touch docs or markdown", () => {
     const push = block("push", onWithoutComments);
     expect(push).toMatch(/branches:\s*\[main\]/);
     expect(push).toMatch(/paths-ignore:/);
-    for (const ignored of ["docs/**", "**/*.md", "deployment/**"]) expect(push).toContain(`"${ignored}"`);
+    for (const ignored of ["docs/**", "**/*.md"]) expect(push).toContain(`"${ignored}"`);
     // An allow-list would skip a change to app code that the image is built from.
     expect(push).not.toMatch(/^\s+paths:/m);
     expect(onWithoutComments).toMatch(/^\s*workflow_dispatch:/m);
@@ -43,7 +43,7 @@ describe("deploy workflow", () => {
     expect(fresh).toContain('[ "$GITHUB_EVENT_NAME" = "push" ]');
     expect(fresh).toContain('git diff --name-only "$GITHUB_SHA" origin/main');
     // The same set the push trigger ignores: a later docs-only push must not hide an undeployed app change.
-    for (const ignored of ["docs/**", "deployment/**", "**/*.md"]) expect(fresh).toContain(`':(exclude,glob)${ignored}'`);
+    for (const ignored of ["docs/**", "**/*.md"]) expect(fresh).toContain(`':(exclude,glob)${ignored}'`);
     // Everything after it is gated, and the deploy comes after the check.
     const after = deployJob.slice(deployJob.indexOf("- uses: actions/setup-node"));
     const gated = (after.match(/if: steps\.fresh\.outputs\.skip != 'true'/g) ?? []).length;

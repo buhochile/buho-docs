@@ -17,7 +17,6 @@ on:
     paths-ignore:
       - "docs/**"
       - "**/*.md"
-      - "deployment/**"
   workflow_dispatch:
 
 permissions:
@@ -61,7 +60,7 @@ jobs:
         # GitHub does not keep waiting jobs in push order, so an older push could otherwise deploy after a
         # newer one and put production back on older code. This runs after the job has won the deploy-prod
         # queue. If main has since moved on in files the image or template are built from (everything except
-        # docs, markdown and deployment/, the same set the push trigger ignores), that newer push has its own
+        # docs and markdown, the same set the push trigger ignores), that newer push has its own
         # run that deploys everything this commit contains: this run steps aside. A later docs-only push does
         # not count, so it cannot hide an app change that was never deployed. It never touches a deploy
         # already running. By hand (workflow_dispatch) it always deploys.
@@ -70,7 +69,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             git fetch --no-tags origin main
             newer=$(git diff --name-only "$GITHUB_SHA" origin/main -- . \
-              ':(exclude,glob)docs/**' ':(exclude,glob)deployment/**' ':(exclude,glob)**/*.md')
+              ':(exclude,glob)docs/**' ':(exclude,glob)**/*.md')
             if [ -n "$newer" ]; then
               skip=true
               echo "A newer commit on main changes deployable files; its run will deploy. Skipping this run."
