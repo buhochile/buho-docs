@@ -76,7 +76,7 @@ comparison with no AWS access at all, run `npx cdk synth` on two commits and dif
 **A changed file inside the image's build context is a task restart.** The service stops the old task before
 starting the new one, so an image hash change means a minute or more of downtime. Everything the image build
 does not read is excluded from the context (`IMAGE_EXCLUDES` in `infra/lib/docs-stack.ts`), so editing
-`infra/`, `docs/`, `.github/`, `deployment/`, the README, LICENSE, `.env.example`, `docker-compose.yml`,
+`infra/`, `docs/`, `.github/`, the README, LICENSE, `.env.example`, `docker-compose.yml`,
 `.nvmrc` or `.gitignore` does not change it. Any other file (the app, `package.json`, the lockfile, `nx.json`,
 `.npmrc`, `patches/`, the `Dockerfile`) does. The hash covers the files left in the context, not the exclude
 patterns themselves: excluding a file that exists changes it (so the list was settled before the first
@@ -507,12 +507,12 @@ merged before the snapshot step (PRs 13 and 14) is live, and only on a quiet eve
 `.github/workflows/deploy.yml`: the `test` job (type check and unit tests in `infra/`) runs on every pull
 request into `main`, with no path filter so that it can be a required check. The `deploy` job never runs on a
 pull request. **It runs on every merge (push) to `main`, and can also be started by hand from the Actions tab
-(`workflow_dispatch`) on `main`.** The `push` trigger has `paths-ignore` for `docs/**`, `**/*.md` and
-`deployment/**` (the image is built from the whole repository, so any change to the app deploys). A change
+(`workflow_dispatch`) on `main`.** The `push` trigger has `paths-ignore` for `docs/**` and `**/*.md`
+(the image is built from the whole repository, so any change to the app deploys). A change
 that does not alter the image or the template (a workflow edit, for example) still runs the job, and the
 deploy is then a no-op. GitHub does not keep waiting jobs in push order, so once a run has won the
-`deploy-prod` queue it checks whether main has since moved on in deployable files (anything outside `docs/`,
-`deployment/` and markdown); if so, that newer push has its own run, and this one skips the deploy. A hand
+`deploy-prod` queue it checks whether main has since moved on in deployable files (anything outside `docs/`
+and markdown); if so, that newer push has its own run, and this one skips the deploy. A hand
 start (`workflow_dispatch`) always deploys. If the newer run fails its tests, production stays on the last
 good deploy until the next green push.
 
