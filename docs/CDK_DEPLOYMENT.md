@@ -509,9 +509,22 @@ The job signs in with GitHub OIDC as `buho-docs-github-deploy` (no stored keys).
 pre-deploy database snapshots: create one (only from this stack's database instance, only named
 `buho-docs-predeploy-*`), delete one with that prefix, and list snapshots (read-only). Nothing else. It first
 refuses to run while `snapshotIdentifier` is still the placeholder, waits (up to 20 minutes) for a stack
-operation still in progress, then runs `npx cdk deploy --require-approval never`. Deploys are queued one at a
-time (`deploy-prod`, never cancelled). There is no pre-deploy snapshot step yet; it belongs to the app
-catch-up project (step 9).
+operation still in progress, **takes a database snapshot** and waits for it to be available, then runs
+`npx cdk deploy --require-approval never`. Deploys are queued one at a time (`deploy-prod`, never cancelled).
+
+**Pre-deploy snapshots.** Every deploy that is not skipped starts from a manual snapshot of the database named
+`buho-docs-predeploy-<UTC date-time>-<commit>` (the name is in the run's summary). It fails closed: if the snapshot
+cannot be taken, nothing is deployed. The newest 10 are kept; older ones with that prefix are deleted by the same
+step (the deploy role may delete only that prefix, never the final, safety or automated snapshots). It costs a few
+minutes per deploy. **To roll back a deploy that changed the database** (a newer app version migrates it in ways
+that cannot be undone): first stop the service so nothing writes (`aws ecs update-service --cluster "$CL" --service "$SVC" --desired-count 0`, with the
+`ClusterName` and `ServiceName` stack outputs as in the cutover commands earlier in this guide),
+then in one change set `snapshotIdentifier` in `infra/lib/config.ts` to that snapshot, set `desiredCount: 1` in the
+same file (the stack applies it to the service, so it would otherwise stay at 0), put the old image back
+(revert the app commit) and deploy. CDK itself restores a new database from the snapshot (that is what
+`snapshotIdentifier` does, and it replaces the database as described under the settings table above); do not
+restore an instance by hand, the stack would not adopt it and it would only cost money. The deploy step never prunes the
+snapshot named in `snapshotIdentifier`. Edits saved after the snapshot are lost. Rehearse it before relying on it.
 
 **Branch protection on `main`: none, as of 2026-12-14** (no protection rule, no ruleset; the repository is
 **public**). Deploy-on-merge is on, so Dan decides what to require. A sensible minimum: pull
