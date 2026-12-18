@@ -25,19 +25,49 @@ export class StaticModule implements OnModuleInit {
       'client/dist',
     );
 
-    if (fs.existsSync(clientDistPath)) {
-      const indexFilePath = join(clientDistPath, 'index.html');
+    const indexFilePath = join(clientDistPath, 'index.html');
+
+    if (fs.existsSync(clientDistPath) && fs.existsSync(indexFilePath)) {
+      const indexTemplateFilePath = join(clientDistPath, 'index-template.html');
       const windowVar = '<!--window-config-->';
 
       const configString = {
         ENV: this.environmentService.getNodeEnv(),
         APP_URL: this.environmentService.getAppUrl(),
-        IS_CLOUD: this.environmentService.isCloud(),
-        FILE_UPLOAD_SIZE_LIMIT: this.environmentService.getFileUploadSizeLimit()
+        CLOUD: this.environmentService.isCloud(),
+        FILE_UPLOAD_SIZE_LIMIT:
+          this.environmentService.getFileUploadSizeLimit(),
+        FILE_IMPORT_SIZE_LIMIT:
+          this.environmentService.getFileImportSizeLimit(),
+        DRAWIO_URL: this.environmentService.getDrawioUrl(),
+        UNSPLASH_ENABLED: Boolean(
+          this.environmentService.getUnsplashAccessKey(),
+        ),
+        DISABLE_LINK_PREVIEWS: this.environmentService.isDisableLinkPreviews(),
+        SUBDOMAIN_HOST: this.environmentService.isCloud()
+          ? this.environmentService.getSubdomainHost()
+          : undefined,
+        COLLAB_URL: this.environmentService.getCollabUrl(),
+        BILLING_TRIAL_DAYS: this.environmentService.isCloud()
+          ? this.environmentService.getBillingTrialDays()
+          : undefined,
+        BETA_PUBLIC_SPACES: this.environmentService.isBetaPublicSpaces(),
+        BETA_BASE_FORMS: this.environmentService.isBetaBaseForms(),
+        POSTHOG_HOST: this.environmentService.getPostHogHost(),
+        POSTHOG_KEY: this.environmentService.getPostHogKey(),
+        AI_VECTOR_DRIVER:
+          this.environmentService.getAiVectorDriver() === 'turbopuffer'
+            ? 'turbopuffer'
+            : undefined,
       };
 
       const windowScriptContent = `<script>window.CONFIG=${JSON.stringify(configString)};</script>`;
-      const html = fs.readFileSync(indexFilePath, 'utf8');
+
+      if (!fs.existsSync(indexTemplateFilePath)) {
+        fs.copyFileSync(indexFilePath, indexTemplateFilePath);
+      }
+
+      const html = fs.readFileSync(indexTemplateFilePath, 'utf8');
       const transformedHtml = html.replace(windowVar, windowScriptContent);
 
       fs.writeFileSync(indexFilePath, transformedHtml);
@@ -47,11 +77,28 @@ export class StaticModule implements OnModuleInit {
       await app.register(fastifyStatic, {
         root: clientDistPath,
         wildcard: false,
+        setHeaders: (reply: any, pathName: string) => {
+          // Vite content-hashes everything under /assets, so they can be cached forever
+          if (/[\\/]assets[\\/]/.test(pathName)) {
+            reply.header(
+              'Cache-Control',
+              'public, max-age=31536000, immutable',
+            );
+          }
+        },
       });
 
       app.get(RENDER_PATH, (req: any, res: any) => {
+        // a missing hashed asset belongs to another build, so don't answer it with the app shell
+        if (req.url.startsWith('/assets/')) {
+          return res.code(404).header('Cache-Control', 'no-store').send();
+        }
+
         const stream = fs.createReadStream(indexFilePath);
-        res.type('text/html').send(stream);
+        res
+          .header('Cache-Control', 'no-cache, no-store, must-revalidate')
+          .type('text/html')
+          .send(stream);
       });
     }
   }

@@ -27,6 +27,7 @@ export const Details = Node.create<DetailsOptions>({
   content: "detailsSummary detailsContent",
   defining: true,
   isolating: true,
+  // @ts-ignore
   allowGapCursor: false,
   addOptions() {
     return {
@@ -78,10 +79,13 @@ export const Details = Node.create<DetailsOptions>({
       dom.setAttribute("data-type", this.name);
       btn.setAttribute("data-type", `${this.name}Button`);
       div.setAttribute("data-type", `${this.name}Container`);
-      if (node.attrs.open) {
-        dom.setAttribute("open", "true");
-      } else {
-        dom.removeAttribute("open");
+
+      if (editor.isEditable) {
+        if (node.attrs.open) {
+          dom.setAttribute("open", "true");
+        } else {
+          dom.removeAttribute("open");
+        }
       }
 
       ico.innerHTML = icon("right-line");
@@ -95,10 +99,24 @@ export const Details = Node.create<DetailsOptions>({
           } else {
             dom.removeAttribute("open");
           }
-          return;
+        } else {
+          setAttributes(editor, getPos, { ...node.attrs, open });
         }
 
-        setAttributes(editor, getPos, { ...node.attrs, open });
+        if (
+          open &&
+          !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ) {
+          div
+            .querySelector(':scope > [data-type="detailsContent"]')
+            ?.animate(
+              [
+                { opacity: 0, transform: "translateY(-4px)" },
+                { opacity: 1, transform: "none" },
+              ],
+              { duration: 180, easing: "ease-out" },
+            );
+        }
       });
 
       btn.append(ico);
@@ -111,6 +129,7 @@ export const Details = Node.create<DetailsOptions>({
           if (updatedNode.type !== this.type) {
             return false;
           }
+          if (!editor.isEditable) return true;
           if (updatedNode.attrs.open) {
             dom.setAttribute("open", "true");
           } else {
@@ -132,6 +151,10 @@ export const Details = Node.create<DetailsOptions>({
           }
 
           const slice = state.doc.slice(range.start, range.end);
+
+          if (slice.content.firstChild.type.name === "detailsSummary")
+            return false;
+
           if (
             !state.schema.nodes.detailsContent.contentMatch.matchFragment(
               slice.content,

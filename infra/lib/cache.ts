@@ -12,6 +12,9 @@ export interface CacheProps {
  * Redis for Docmost's job queue and websocket fan-out. Nothing in it has to survive, so there are no
  * snapshots and no data is copied from the old cache. One node, not encrypted (as today), reachable only
  * from the app's security group (the stack adds that rule).
+ *
+ * maxmemory-policy is noeviction: Docmost 0.98's job queue (BullMQ) logs a warning on every connection under the
+ * ElastiCache default (volatile-lru), and an evicted queue key would lose a job. Seen in the 2026-12-17 rehearsal.
  */
 export class Cache extends Construct {
   public readonly cluster: elasticache.CfnCacheCluster;
@@ -36,6 +39,13 @@ export class Cache extends Construct {
       allowAllOutbound: false,
     });
 
+    // The family is the engine's major version (7.1 is redis7). Dynamic parameter: no restart.
+    const parameterGroup = new elasticache.CfnParameterGroup(this, "Parameters", {
+      description: `${config.project} redis: queue keys are never evicted`,
+      cacheParameterGroupFamily: `redis${config.redis.engineVersion.split(".")[0]}`,
+      properties: { "maxmemory-policy": "noeviction" },
+    });
+
     this.cluster = new elasticache.CfnCacheCluster(this, "Cluster", {
       engine: "redis",
       engineVersion: config.redis.engineVersion,
@@ -43,6 +53,7 @@ export class Cache extends Construct {
       numCacheNodes: 1,
       port: config.redis.port,
       cacheSubnetGroupName: subnetGroup.ref,
+      cacheParameterGroupName: parameterGroup.ref,
       vpcSecurityGroupIds: [this.securityGroup.securityGroupId],
     });
 

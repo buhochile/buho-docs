@@ -1,7 +1,10 @@
-import { IsOptional, IsString } from 'class-validator';
-import { SpaceIdDto } from './page.dto';
+import { IsOptional, IsString, IsUUID } from 'class-validator';
 
-export class SidebarPageDto extends SpaceIdDto {
+export class SidebarPageDto {
+  @IsOptional()
+  @IsUUID()
+  spaceId: string;
+
   @IsOptional()
   @IsString()
   pageId: string;

@@ -17,25 +17,49 @@ export class MailService {
   ) {}
 
   async sendEmail(message: MailMessage): Promise<void> {
+    if (this.isRecipientBlocked(message.to)) {
+      return;
+    }
+
     if (message.template) {
       // in case this method is used directly. we do not send the tsx template from queue
-      message.html = await render(message.template, { pretty: true });
+      message.html = await render(message.template, {
+        pretty: true,
+      });
       message.text = await render(message.template, { plainText: true });
     }
 
-    const sender = `${this.environmentService.getMailFromName()} <${this.environmentService.getMailFromAddress()}> `;
+    let from = this.environmentService.getMailFromAddress();
+    if (message.from) {
+      from = message.from;
+    }
+
+    const sender = `${this.environmentService.getMailFromName()} <${from}> `;
     await this.mailDriver.sendMail({ from: sender, ...message });
   }
 
   async sendToQueue(message: MailMessage): Promise<void> {
+    if (this.isRecipientBlocked(message.to)) {
+      return;
+    }
+
     if (message.template) {
       // transform the React object because it gets lost when sent via the queue
-      message.html = await render(message.template, { pretty: true });
+      message.html = await render(message.template, {
+        pretty: true,
+      });
       message.text = await render(message.template, {
         plainText: true,
       });
       delete message.template;
     }
     await this.emailQueue.add(QueueJob.SEND_EMAIL, message);
+  }
+
+  private isRecipientBlocked(to: string): boolean {
+    const blocked = this.environmentService.getMailBlockedRecipientDomains();
+    if (blocked.length === 0) return false;
+    const domain = to?.split('@')[1]?.toLowerCase();
+    return !!domain && blocked.includes(domain);
   }
 }

@@ -1,15 +1,39 @@
 import {
   ExecutionContext,
+  ForbiddenException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import {
+  OAUTH_SCOPE_KEY,
+  OAuthRouteScope,
+} from '../decorators/oauth-scope.decorator';
+import {
+  API_KEY_SCOPE_KEY,
+  ApiKeyRouteScope,
+} from '../decorators/api-key-scope.decorator';
+import { REQUIRE_SESSION_AUTH_KEY } from '../decorators/require-session-auth.decorator';
+import { JwtType } from '../../core/auth/dto/jwt-payload';
 import { Reflector } from '@nestjs/core';
+import { EnvironmentService } from '../../integrations/environment/environment.service';
+import {
+  JOINED_WORKSPACES_COOKIE,
+  moveJoinedWorkspaceToFront,
+  parseJoinedWorkspaceIds,
+  writeJoinedWorkspacesCookie,
+} from '../helpers/joined-workspaces.utils';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
-  constructor(private reflector: Reflector) {
+  private logger = new Logger('JwtAuthGuard');
+
+  constructor(
+    private reflector: Reflector,
+    private environmentService: EnvironmentService,
+  ) {
     super();
   }
 
@@ -26,10 +50,79 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     return super.canActivate(context);
   }
 
-  handleRequest(err: any, user: any, info: any) {
+  handleRequest(err: any, user: any, info: any, ctx: ExecutionContext) {
     if (err || !user) {
       throw err || new UnauthorizedException();
     }
+
+    const requiresSession = this.reflector.getAllAndOverride<boolean>(
+      REQUIRE_SESSION_AUTH_KEY,
+      [ctx.getHandler(), ctx.getClass()],
+    );
+    if (requiresSession && user.authType !== JwtType.ACCESS) {
+      this.logger.debug(
+        `session-only endpoint ${ctx.getClass()?.name}.${ctx.getHandler()?.name} refused authType ${user.authType}`,
+      );
+      throw new ForbiddenException(
+        'This action requires an interactive user session',
+      );
+    }
+
+    if (user.oauth) {
+      const required = this.reflector.getAllAndOverride<
+        OAuthRouteScope | undefined
+      >(OAUTH_SCOPE_KEY, [ctx.getHandler(), ctx.getClass()]);
+      if (!required) {
+        this.logger.warn(
+          `oauth scope check: no @OAuthScope metadata on ${ctx.getClass()?.name}.${ctx.getHandler()?.name}`,
+        );
+        throw new ForbiddenException('OAuth tokens cannot access this endpoint');
+      }
+      const scopes: string[] = user.oauth.scopes ?? [];
+      const satisfied =
+        required === 'read'
+          ? scopes.includes('read') || scopes.includes('write')
+          : scopes.includes('write');
+      if (!satisfied) {
+        throw new ForbiddenException('insufficient_scope');
+      }
+    }
+
+    if (user.authType === JwtType.API_KEY) {
+      const scopes: string[] = user.apiKey?.scopes ?? [];
+      if (!scopes.includes('write')) {
+        const routeScope =
+          this.reflector.get<ApiKeyRouteScope | undefined>(
+            API_KEY_SCOPE_KEY,
+            ctx.getHandler(),
+          ) ??
+          this.reflector.getAllAndOverride<OAuthRouteScope | undefined>(
+            OAUTH_SCOPE_KEY,
+            [ctx.getHandler(), ctx.getClass()],
+          );
+        if (routeScope !== 'read' || !scopes.includes('read')) {
+          throw new ForbiddenException(
+            'Read-only API keys cannot access this endpoint',
+          );
+        }
+      }
+    }
+
+    this.setJoinedWorkspacesCookie(user, ctx);
     return user;
+  }
+
+  setJoinedWorkspacesCookie(user: any, ctx: ExecutionContext) {
+    const workspaceId = user?.workspace?.id;
+    if (!this.environmentService.isCloud() || !workspaceId) return;
+
+    const req = ctx.switchToHttp().getRequest();
+    const res = ctx.switchToHttp().getResponse();
+
+    const workspaceIds = moveJoinedWorkspaceToFront(
+      parseJoinedWorkspaceIds(req.cookies?.[JOINED_WORKSPACES_COOKIE]),
+      workspaceId,
+    );
+    writeJoinedWorkspacesCookie(res, workspaceIds, this.environmentService);
   }
 }

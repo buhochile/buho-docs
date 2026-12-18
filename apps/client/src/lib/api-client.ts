@@ -1,51 +1,62 @@
 import axios, { AxiosInstance } from "axios";
-import Cookies from "js-cookie";
-import Routes from "@/lib/app-route.ts";
+import APP_ROUTE from "@/lib/app-route.ts";
+import { isCloud } from "@/lib/config.ts";
 
 const api: AxiosInstance = axios.create({
   baseURL: "/api",
   withCredentials: true,
 });
 
-api.interceptors.request.use(
-  (config) => {
-    const tokenData = Cookies.get("authTokens");
-
-    let accessToken: string;
-    try {
-      accessToken = tokenData && JSON.parse(tokenData)?.accessToken;
-    } catch (err) {
-      console.log("invalid authTokens:", err.message);
-      Cookies.remove("authTokens");
-    }
-
-    if (accessToken) {
-      config.headers.Authorization = `Bearer ${accessToken}`;
-    }
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  },
-);
-
 api.interceptors.response.use(
   (response) => {
-    // we need the response headers
-    if (response.request.responseURL.includes("/api/pages/export")) {
-      return response;
+    // we need the response headers for these endpoints
+    const exemptEndpoints = [
+      "/api/pages/export",
+      "/api/spaces/export",
+      "/api/docx-export",
+      "/api/bases/export-csv",
+      "/api/attachments/diagram-draft",
+    ];
+    if (response.request.responseURL) {
+      const path = new URL(response.request.responseURL)?.pathname;
+      if (path && exemptEndpoints.includes(path)) {
+        return response;
+      }
     }
 
     return response.data;
   },
-  (error) => {
+  async (error) => {
+    const data = error.response?.data;
+    if (data instanceof Blob && data.type.includes("json")) {
+      try {
+        error.response.data = JSON.parse(await data.text());
+      } catch {
+        // not json, keep the blob
+      }
+    }
+
     if (error.response) {
       switch (error.response.status) {
-        case 401:
+        case 401: {
+          const url = new URL(error.request.responseURL)?.pathname;
+          if (url === "/api/auth/collab-token") return;
+          if (window.location.pathname.startsWith("/share/")) return;
+          // public docs and forms probe authed endpoints; reject without the login redirect
+          if (
+            window.location.pathname === "/docs" ||
+            window.location.pathname.startsWith("/docs/") ||
+            window.location.pathname.startsWith("/forms/")
+          ) {
+            break;
+          }
+          // the banner poll runs in the background; an idle reader stays on the page
+          if (url === "/api/announcements/visible") break;
+
           // Handle unauthorized error
-          Cookies.remove("authTokens");
           redirectToLogin();
           break;
+        }
         case 403:
           // Handle forbidden error
           break;
@@ -57,10 +68,11 @@ api.interceptors.response.use(
               .includes("workspace not found")
           ) {
             console.log("workspace not found");
-            Cookies.remove("authTokens");
-
-            if (window.location.pathname != Routes.AUTH.SETUP) {
-              window.location.href = Routes.AUTH.SETUP;
+            if (
+              !isCloud() &&
+              window.location.pathname != APP_ROUTE.AUTH.SETUP
+            ) {
+              window.location.href = APP_ROUTE.AUTH.SETUP;
             }
           }
           break;
@@ -76,11 +88,25 @@ api.interceptors.response.use(
 );
 
 function redirectToLogin() {
-  if (
-    window.location.pathname != Routes.AUTH.LOGIN &&
-    window.location.pathname != Routes.AUTH.SIGNUP
-  ) {
-    window.location.href = Routes.AUTH.LOGIN;
+  const exemptPaths = [
+    APP_ROUTE.AUTH.LOGIN,
+    APP_ROUTE.AUTH.SIGNUP,
+    APP_ROUTE.AUTH.FORGOT_PASSWORD,
+    APP_ROUTE.AUTH.PASSWORD_RESET,
+    APP_ROUTE.AUTH.MFA_CHALLENGE,
+    APP_ROUTE.AUTH.MFA_SETUP_REQUIRED,
+    "/invites",
+    // the oauth consent page redirects to login itself, preserving its query string
+    "/oauth/consent",
+  ];
+  const { pathname, search, hash } = window.location;
+  if (!exemptPaths.some((path) => pathname.startsWith(path))) {
+    if (pathname === APP_ROUTE.HOME) {
+      window.location.href = APP_ROUTE.AUTH.LOGIN;
+    } else {
+      const params = new URLSearchParams({ redirect: pathname + search + hash });
+      window.location.href = `${APP_ROUTE.AUTH.LOGIN}?${params.toString()}`;
+    }
   }
 }
 

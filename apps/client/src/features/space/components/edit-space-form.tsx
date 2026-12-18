@@ -1,20 +1,22 @@
 import { Group, Box, Button, TextInput, Stack, Textarea } from "@mantine/core";
 import React from "react";
-import { useForm, zodResolver } from "@mantine/form";
-import * as z from "zod";
+import { useForm } from "@mantine/form";
+import { zod4Resolver } from "mantine-form-zod-resolver";
+import { z } from "zod/v4";
 import { useUpdateSpaceMutation } from "@/features/space/queries/space-query.ts";
 import { ISpace } from "@/features/space/types/space.types.ts";
+import { useTranslation } from "react-i18next";
 
 const formSchema = z.object({
-  name: z.string().min(2).max(50),
-  description: z.string().max(250),
+  name: z.string().min(2).max(100),
+  description: z.string().max(500),
   slug: z
     .string()
     .min(2)
-    .max(50)
+    .max(100)
     .regex(
-      /^[a-zA-Z0-9]+$/,
-      "Space slug must be alphanumeric. No special characters",
+      /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/,
+      "Space slug must start with a letter or number and may contain hyphens and underscores",
     ),
 });
 
@@ -24,10 +26,11 @@ interface EditSpaceFormProps {
   readOnly?: boolean;
 }
 export function EditSpaceForm({ space, readOnly }: EditSpaceFormProps) {
+  const { t } = useTranslation();
   const updateSpaceMutation = useUpdateSpaceMutation();
 
   const form = useForm<FormValues>({
-    validate: zodResolver(formSchema),
+    validate: zod4Resolver(formSchema),
     initialValues: {
       name: space?.name,
       description: space?.description || "",
@@ -65,8 +68,8 @@ export function EditSpaceForm({ space, readOnly }: EditSpaceFormProps) {
           <Stack>
             <TextInput
               id="name"
-              label="Name"
-              placeholder="e.g Sales"
+              label={t("Name")}
+              placeholder={t("e.g Sales")}
               variant="filled"
               readOnly={readOnly}
               {...form.getInputProps("name")}
@@ -74,7 +77,7 @@ export function EditSpaceForm({ space, readOnly }: EditSpaceFormProps) {
 
             <TextInput
               id="slug"
-              label="Slug"
+              label={t("Slug")}
               variant="filled"
               readOnly={readOnly}
               {...form.getInputProps("slug")}
@@ -82,8 +85,8 @@ export function EditSpaceForm({ space, readOnly }: EditSpaceFormProps) {
 
             <Textarea
               id="description"
-              label="Description"
-              placeholder="e.g Space for sales team to collaborate"
+              label={t("Description")}
+              placeholder={t("e.g Space for sales team to collaborate")}
               variant="filled"
               readOnly={readOnly}
               autosize
@@ -96,7 +99,7 @@ export function EditSpaceForm({ space, readOnly }: EditSpaceFormProps) {
           {!readOnly && (
             <Group justify="flex-end" mt="md">
               <Button type="submit" disabled={!form.isDirty()}>
-                Save
+                {t("Save")}
               </Button>
             </Group>
           )}

@@ -32,9 +32,9 @@ describe("DATABASE_URL command", () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "docs-command-"));
     out = join(dir, "seen.txt");
-    // A stand-in for pnpm: records the connection URL and the arguments it was started with. It writes to a
+    // A stand-in for node: records the connection URL and the arguments it was started with. It writes to a
     // file, not to the terminal, so the test can tell whether the command itself printed the URL.
-    const stub = join(dir, "pnpm");
+    const stub = join(dir, "node");
     writeFileSync(stub, `#!/bin/sh\nprintf '%s\\n%s\\n' "$DATABASE_URL" "$*" > "${out.replace(/\\/g, "/")}"\n`);
     chmodSync(stub, 0o755);
   });
@@ -55,11 +55,11 @@ describe("DATABASE_URL command", () => {
     DB_NAME: "docmost",
   };
 
-  it("is a shell command that ends by replacing the shell with `pnpm start`", () => {
+  it("is a shell command that ends by replacing the shell with `node dist/main`", () => {
     expect(DATABASE_URL_COMMAND[0]).toBe("sh");
     expect(DATABASE_URL_COMMAND[1]).toBe("-c");
     expect(DATABASE_URL_COMMAND).toHaveLength(3);
-    expect(DATABASE_URL_COMMAND[2].trim()).toMatch(/exec pnpm start$/);
+    expect(DATABASE_URL_COMMAND[2].trim()).toMatch(/exec node dist\/main$/);
   });
 
   it("builds the connection URL from the five values and starts the app", () => {
@@ -68,7 +68,7 @@ describe("DATABASE_URL command", () => {
     expect(existsSync(out)).toBe(true);
     const [url, args] = readFileSync(out, "utf8").split("\n");
     expect(url).toBe(`postgresql://docmost:${PASSWORD}@db.example.internal:5432/docmost`);
-    expect(args).toBe("start");
+    expect(args).toBe("dist/main");
   });
 
   it("does not print the URL or the password, on either stream", () => {

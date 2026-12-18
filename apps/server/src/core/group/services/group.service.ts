@@ -8,23 +8,40 @@ import {
 import { CreateGroupDto, DefaultGroup } from '../dto/create-group.dto';
 import { PaginationOptions } from '@docmost/db/pagination/pagination-options';
 import { UpdateGroupDto } from '../dto/update-group.dto';
-import { KyselyTransaction } from '@docmost/db/types/kysely.types';
+import { KyselyDB, KyselyTransaction } from '@docmost/db/types/kysely.types';
 import { GroupRepo } from '@docmost/db/repos/group/group.repo';
+import { GroupUserRepo } from '@docmost/db/repos/group/group-user.repo';
 import { Group, InsertableGroup, User } from '@docmost/db/types/entity.types';
-import { PaginationResult } from '@docmost/db/pagination/pagination';
+import { CursorPaginationResult } from '@docmost/db/pagination/cursor-pagination';
 import { GroupUserService } from './group-user.service';
+import { executeTx } from '@docmost/db/utils';
+import { InjectKysely } from 'nestjs-kysely';
+import { AuditEvent, AuditResource } from '../../../common/events/audit-events';
+import { diffAuditTrackedFields } from '../../../common/helpers';
+import {
+  AUDIT_SERVICE,
+  IAuditService,
+} from '../../../integrations/audit/audit.service';
 
 @Injectable()
 export class GroupService {
   constructor(
     private groupRepo: GroupRepo,
+    private groupUserRepo: GroupUserRepo,
     @Inject(forwardRef(() => GroupUserService))
     private groupUserService: GroupUserService,
+    @InjectKysely() private readonly db: KyselyDB,
+    @Inject(AUDIT_SERVICE) private readonly auditService: IAuditService,
   ) {}
 
-  async getGroupInfo(groupId: string, workspaceId: string): Promise<Group> {
+  async getGroupInfo(
+    groupId: string,
+    workspaceId: string,
+    opts?: { adminView?: boolean },
+  ): Promise<Group> {
     const group = await this.groupRepo.findById(groupId, workspaceId, {
       includeMemberCount: true,
+      adminView: opts?.adminView,
     });
 
     if (!group) {
@@ -65,31 +82,30 @@ export class GroupService {
       );
     }
 
-    return createdGroup;
-  }
+    this.auditService.log({
+      event: AuditEvent.GROUP_CREATED,
+      resourceType: AuditResource.GROUP,
+      resourceId: createdGroup.id,
+      changes: {
+        after: {
+          name: createdGroup.name,
+          description: createdGroup.description,
+        },
+      },
+    });
 
-  async createDefaultGroup(
-    workspaceId: string,
-    userId?: string,
-    trx?: KyselyTransaction,
-  ): Promise<Group> {
-    const insertableGroup: InsertableGroup = {
-      name: DefaultGroup.EVERYONE,
-      isDefault: true,
-      creatorId: userId ?? null,
-      workspaceId: workspaceId,
-    };
-    return await this.groupRepo.insertGroup(insertableGroup, trx);
+    return createdGroup;
   }
 
   async updateGroup(
     workspaceId: string,
     updateGroupDto: UpdateGroupDto,
+    opts?: { adminView?: boolean },
   ): Promise<Group> {
     const group = await this.groupRepo.findById(
       updateGroupDto.groupId,
       workspaceId,
-      { includeMemberCount: true },
+      { includeMemberCount: true, adminView: opts?.adminView },
     );
 
     if (!group) {
@@ -99,6 +115,8 @@ export class GroupService {
     if (group.isDefault) {
       throw new BadRequestException('You cannot update a default group');
     }
+
+    const groupBefore = { name: group.name, description: group.description };
 
     if (updateGroupDto.name) {
       const existingGroup = await this.groupRepo.findByName(
@@ -126,18 +144,35 @@ export class GroupService {
       workspaceId,
     );
 
+    const changes = diffAuditTrackedFields(
+      ['name', 'description'],
+      updateGroupDto,
+      groupBefore,
+      group,
+    );
+
+    if (changes) {
+      this.auditService.log({
+        event: AuditEvent.GROUP_UPDATED,
+        resourceType: AuditResource.GROUP,
+        resourceId: group.id,
+        changes,
+      });
+    }
+
     return group;
   }
 
   async getWorkspaceGroups(
     workspaceId: string,
     paginationOptions: PaginationOptions,
-  ): Promise<PaginationResult<Group>> {
-    const groups = await this.groupRepo.getGroupsPaginated(
+    opts?: { adminView?: boolean },
+  ): Promise<CursorPaginationResult<Group>> {
+    return this.groupRepo.getGroupsPaginated(
       workspaceId,
       paginationOptions,
+      opts,
     );
-    return groups;
   }
 
   async deleteGroup(groupId: string, workspaceId: string): Promise<void> {
@@ -145,14 +180,45 @@ export class GroupService {
     if (group.isDefault) {
       throw new BadRequestException('You cannot delete a default group');
     }
-    await this.groupRepo.delete(groupId, workspaceId);
+
+    const [userIds, groupAccess] = await Promise.all([
+      this.groupUserRepo.getUserIdsByGroupId(groupId),
+      this.groupUserService.getGroupAccess([groupId]),
+    ]);
+
+    // TODO: use queue instead
+    await executeTx(this.db, async (trx) => {
+      await this.groupRepo.delete(groupId, workspaceId, { trx });
+      await this.groupUserService.removeWatchersAndFavoritesWithoutAccess(
+        userIds,
+        groupAccess.spaceIds,
+        trx,
+      );
+    });
+
+    await this.groupUserService.revokeRealtimeAccess(userIds, groupAccess);
+
+    this.auditService.log({
+      event: AuditEvent.GROUP_DELETED,
+      resourceType: AuditResource.GROUP,
+      resourceId: groupId,
+      changes: {
+        before: {
+          name: group.name,
+          description: group.description,
+        },
+      },
+    });
   }
 
   async findAndValidateGroup(
     groupId: string,
     workspaceId: string,
+    trx?: KyselyTransaction,
   ): Promise<Group> {
-    const group = await this.groupRepo.findById(groupId, workspaceId);
+    const group = await this.groupRepo.findById(groupId, workspaceId, {
+      trx,
+    });
     if (!group) {
       throw new NotFoundException('Group not found');
     }

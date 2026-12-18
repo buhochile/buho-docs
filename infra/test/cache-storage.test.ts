@@ -12,6 +12,15 @@ const PUBLIC_SUBNETS = [
 ];
 
 describe("redis", () => {
+  it("keeps queue keys: a custom parameter group with maxmemory-policy noeviction, family redis7", () => {
+    template.hasResourceProperties("AWS::ElastiCache::ParameterGroup", {
+      CacheParameterGroupFamily: "redis7",
+      Properties: { "maxmemory-policy": "noeviction" },
+    });
+    const [cluster] = Object.values(template.findResources("AWS::ElastiCache::CacheCluster"));
+    expect(cluster.Properties.CacheParameterGroupName).toEqual({ Ref: expect.stringMatching(/^CacheParameters/) });
+  });
+
   it("is one cache.t3.micro Redis 7.1 node on 6379, named by CloudFormation", () => {
     template.resourceCountIs("AWS::ElastiCache::CacheCluster", 1);
     template.hasResourceProperties("AWS::ElastiCache::CacheCluster", {

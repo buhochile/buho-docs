@@ -1,30 +1,56 @@
-import {Modal, Tabs, rem, Group, ScrollArea, Text} from "@mantine/core";
+import {
+  Modal,
+  Tabs,
+  rem,
+  Group,
+  ScrollArea,
+  Text,
+  Button,
+} from "@mantine/core";
+import { Link } from "react-router-dom";
+import { getSpaceUrl } from "@/lib/config.ts";
 import SpaceMembersList from "@/features/space/components/space-members.tsx";
 import AddSpaceMembersModal from "@/features/space/components/add-space-members-modal.tsx";
-import React, {useMemo} from "react";
+import React from "react";
 import SpaceDetails from "@/features/space/components/space-details.tsx";
-import {useSpaceQuery} from "@/features/space/queries/space-query.ts";
-import {useSpaceAbility} from "@/features/space/permissions/use-space-ability.ts";
+import SpaceSecuritySettings from "@/features/space/components/space-security-settings.tsx";
+import PublishSpaceSettings from "@/features/public-space/components/publish-space-settings.tsx";
+import { isPublicSpacesAllowed } from "@/features/public-space/utils/public-space-access.ts";
+import { useSpaceQuery } from "@/features/space/queries/space-query.ts";
+import { useSpaceAbility } from "@/features/space/permissions/use-space-ability.ts";
 import {
   SpaceCaslAction,
   SpaceCaslSubject,
 } from "@/features/space/permissions/permissions.type.ts";
+import { useTranslation } from "react-i18next";
+import { useAtom } from "jotai";
+import { workspaceAtom } from "@/features/user/atoms/current-user-atom.ts";
 
 interface SpaceSettingsModalProps {
   spaceId: string;
   opened: boolean;
   onClose: () => void;
+  showOpenSpace?: boolean;
 }
 
 export default function SpaceSettingsModal({
-                                             spaceId,
-                                             opened,
-                                             onClose,
-                                           }: SpaceSettingsModalProps) {
-  const {data: space, isLoading} = useSpaceQuery(spaceId);
+  spaceId,
+  opened,
+  onClose,
+  showOpenSpace,
+}: SpaceSettingsModalProps) {
+  const { t } = useTranslation();
+  const { data: space, isLoading } = useSpaceQuery(spaceId);
 
   const spaceRules = space?.membership?.permissions;
-  const spaceAbility = useMemo(() => useSpaceAbility(spaceRules), [spaceRules]);
+  const spaceAbility = useSpaceAbility(spaceRules);
+
+  const [workspace] = useAtom(workspaceAtom);
+  const allowPublicSpaces = isPublicSpacesAllowed(workspace);
+  const canManageSettings = spaceAbility.can(
+    SpaceCaslAction.Manage,
+    SpaceCaslSubject.Settings,
+  );
 
   return (
     <>
@@ -37,34 +63,62 @@ export default function SpaceSettingsModal({
         xOffset={0}
         mah={400}
       >
-        <Modal.Overlay/>
-        <Modal.Content style={{overflow: "hidden"}}>
+        <Modal.Overlay />
+        <Modal.Content style={{ overflow: "hidden" }}>
           <Modal.Header py={0}>
             <Modal.Title>
-              <Text fw={500} lineClamp={1}>{space?.name}</Text>
+              <Text fw={500} lineClamp={1}>
+                {space?.name}
+              </Text>
             </Modal.Title>
-            <Modal.CloseButton/>
+            <Group gap="sm" wrap="nowrap">
+              {showOpenSpace && space?.slug && (
+                <Button
+                  component={Link}
+                  to={getSpaceUrl(space.slug)}
+                  size="xs"
+                  variant="default"
+                >
+                  {t("Open space")}
+                </Button>
+              )}
+              <Modal.CloseButton aria-label={t("Close")} />
+            </Group>
           </Modal.Header>
           <Modal.Body>
-            <div style={{height: rem(600)}}>
-              <Tabs defaultValue="members">
+            <div style={{ height: rem(600) }}>
+              <Tabs color="dark" defaultValue="members">
                 <Tabs.List>
                   <Tabs.Tab fw={500} value="general">
-                    Settings
+                    {t("Settings")}
                   </Tabs.Tab>
                   <Tabs.Tab fw={500} value="members">
-                    Members
+                    {t("Members")}
                   </Tabs.Tab>
+                  {canManageSettings && allowPublicSpaces && (
+                    <Tabs.Tab fw={500} value="publish">
+                      {t("Publish")}
+                    </Tabs.Tab>
+                  )}
+                  {canManageSettings && (
+                    <Tabs.Tab fw={500} value="security">
+                      {t("Security")}
+                    </Tabs.Tab>
+                  )}
                 </Tabs.List>
 
                 <Tabs.Panel value="general">
-                  <SpaceDetails
-                    spaceId={space?.id}
-                    readOnly={spaceAbility.cannot(
-                      SpaceCaslAction.Manage,
-                      SpaceCaslSubject.Settings,
-                    )}
-                  />
+                  <ScrollArea h={580} scrollbarSize={5} pr={8}>
+                    <div style={{ paddingBottom: "100px" }}>
+                      <SpaceDetails
+                        spaceId={space?.id}
+                        readOnly={spaceAbility.cannot(
+                          SpaceCaslAction.Manage,
+                          SpaceCaslSubject.Settings,
+                        )}
+                      />
+                    </div>
+                  </ScrollArea>
                 </Tabs.Panel>
 
                 <Tabs.Panel value="members">
@@ -72,7 +126,7 @@ export default function SpaceSettingsModal({
                     {spaceAbility.can(
                       SpaceCaslAction.Manage,
                       SpaceCaslSubject.Member,
-                    ) && <AddSpaceMembersModal spaceId={space?.id}/>}
+                    ) && <AddSpaceMembersModal spaceId={space?.id} />}
                   </Group>
 
                   <SpaceMembersList
@@ -82,6 +136,30 @@ export default function SpaceSettingsModal({
                       SpaceCaslSubject.Member,
                     )}
                   />
+                </Tabs.Panel>
+
+                <Tabs.Panel value="security">
+                  <ScrollArea h={580} scrollbarSize={5} pr={8}>
+                    <div style={{ paddingBottom: "100px" }}>
+                      <SpaceSecuritySettings
+                        space={space}
+                        readOnly={spaceAbility.cannot(
+                          SpaceCaslAction.Manage,
+                          SpaceCaslSubject.Settings,
+                        )}
+                      />
+                    </div>
+                  </ScrollArea>
+                </Tabs.Panel>
+
+                <Tabs.Panel value="publish">
+                  <ScrollArea h={580} scrollbarSize={5} pr={8}>
+                    <div style={{ paddingBottom: "100px" }}>
+                      {canManageSettings && allowPublicSpaces && (
+                        <PublishSpaceSettings space={space} />
+                      )}
+                    </div>
+                  </ScrollArea>
                 </Tabs.Panel>
               </Tabs>
             </div>

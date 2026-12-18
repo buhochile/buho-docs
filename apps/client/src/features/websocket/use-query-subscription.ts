@@ -1,19 +1,46 @@
 import React from "react";
 import { socketAtom } from "@/features/websocket/atoms/socket-atom.ts";
 import { useAtom } from "jotai";
-import { useQueryClient } from "@tanstack/react-query";
+import { InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { WebSocketEvent } from "@/features/websocket/types";
+import { IPage } from "../page/types/page.types";
+import { IPagination } from "@/lib/types";
+import {
+  invalidateOnCreatePage,
+  invalidateOnDeletePage,
+  refreshPageTrashQueries,
+  updateCacheOnMovePage,
+  invalidateOnUpdatePage,
+} from "../page/queries/page-query";
+import { RQ_KEY } from "../comment/queries/comment-query";
+import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { notifications } from "@mantine/notifications";
+import APP_ROUTE from "@/lib/app-route";
+import { isInsideSpace } from "../space/space.utils";
+import { ISpace } from "../space/types/space.types";
+import {
+  applySpaceArchiveChange,
+  applySpaceRemoval,
+  DELETE_SPACE_MUTATION_KEY,
+} from "../space/queries/space-query";
+import { IComment } from "@/features/comment/types/comment.types";
 
 export const useQuerySubscription = () => {
   const queryClient = useQueryClient();
   const [socket] = useAtom(socketAtom);
+  const navigate = useNavigate();
+  const { t } = useTranslation();
+  const navigateRef = React.useRef(navigate);
+  const tRef = React.useRef(t);
+  navigateRef.current = navigate;
+  tRef.current = t;
 
   React.useEffect(() => {
     socket?.on("message", (event) => {
       const data: WebSocketEvent = event;
 
       let entity = null;
-      let queryKeyId = null;
 
       switch (data.operation) {
         case "invalidate":
@@ -21,36 +48,161 @@ export const useQuerySubscription = () => {
             queryKey: [...data.entity, data.id].filter(Boolean),
           });
           break;
-        case "updateOne":
-          entity = data.entity[0];
-          if (entity === "pages") {
-            // we have to do this because the usePageQuery cache key is the slugId.
-            queryKeyId = data.payload.slugId;
-          } else {
-            queryKeyId = data.id;
-          }
+        case "commentCreated": {
+          const createCache = queryClient.getQueryData(
+            RQ_KEY(data.pageId),
+          ) as InfiniteData<IPagination<IComment>> | undefined;
 
-          // only update if data was already in cache
-          if(queryClient.getQueryData([...data.entity, queryKeyId])){
-            queryClient.setQueryData([...data.entity, queryKeyId], {
-              ...queryClient.getQueryData([...data.entity, queryKeyId]),
-              ...data.payload,
+          if (createCache && createCache.pages.length > 0) {
+            const alreadyExists = createCache.pages.some((page) =>
+              page.items.some((c) => c.id === data.comment.id),
+            );
+            if (alreadyExists) break;
+
+            const lastIdx = createCache.pages.length - 1;
+            queryClient.setQueryData(RQ_KEY(data.pageId), {
+              ...createCache,
+              pages: createCache.pages.map((page, i) =>
+                i === lastIdx
+                  ? { ...page, items: [...page.items, data.comment] }
+                  : page,
+              ),
             });
           }
-
-          /*
-          queryClient.setQueriesData(
-            { queryKey: [data.entity, data.id] },
-            (oldData: any) => {
-              const update = (entity: Record<string, unknown>) =>
-                entity.id === data.id ? { ...entity, ...data.payload } : entity;
-              return Array.isArray(oldData)
-                ? oldData.map(update)
-                : update(oldData as Record<string, unknown>);
-            },
-          );
-      */
           break;
+        }
+        case "commentUpdated":
+        case "commentResolved": {
+          const updateCache = queryClient.getQueryData(
+            RQ_KEY(data.pageId),
+          ) as InfiniteData<IPagination<IComment>> | undefined;
+
+          if (updateCache) {
+            queryClient.setQueryData(RQ_KEY(data.pageId), {
+              ...updateCache,
+              pages: updateCache.pages.map((page) => ({
+                ...page,
+                items: page.items.map((comment) =>
+                  comment.id === data.comment.id ? data.comment : comment,
+                ),
+              })),
+            });
+          }
+          break;
+        }
+        case "commentDeleted": {
+          const deleteCache = queryClient.getQueryData(
+            RQ_KEY(data.pageId),
+          ) as InfiniteData<IPagination<IComment>> | undefined;
+
+          if (deleteCache) {
+            queryClient.setQueryData(RQ_KEY(data.pageId), {
+              ...deleteCache,
+              pages: deleteCache.pages.map((page) => ({
+                ...page,
+                items: page.items.filter(
+                  (comment) => comment.id !== data.commentId,
+                ),
+              })),
+            });
+          }
+          break;
+        }
+        case "addTreeNode":
+          invalidateOnCreatePage(data.payload.data);
+          if (data.payload.restored) refreshPageTrashQueries(data.spaceId);
+          break;
+        case "moveTreeNode":
+          updateCacheOnMovePage(
+            data.spaceId,
+            data.payload.id,
+            data.payload.oldParentId,
+            data.payload.parentId,
+            data.payload.pageData,
+          );
+          break;
+        case "deleteTreeNode":
+          invalidateOnDeletePage(data.payload.node.id, data.spaceId);
+          break;
+        case "updateOne": {
+          entity = data.entity[0];
+          const keyIds =
+            entity === "pages" ? [data.payload.slugId, data.id] : [data.id];
+
+          for (const keyId of keyIds) {
+            if (!keyId) continue;
+            const cached = queryClient.getQueryData<Record<string, unknown>>([
+              ...data.entity,
+              keyId,
+            ]);
+            if (cached) {
+              queryClient.setQueryData([...data.entity, keyId], {
+                ...cached,
+                ...data.payload,
+              });
+            }
+          }
+
+          if (entity === "pages") {
+            invalidateOnUpdatePage(
+              data.spaceId,
+              data.payload.parentPageId,
+              data.id,
+              data.payload.title,
+              data.payload.icon,
+            );
+          }
+          break;
+        }
+        case "refetchRootTreeNodeEvent": {
+          const spaceId = data.spaceId;
+          queryClient.refetchQueries({
+            queryKey: ["root-sidebar-pages", spaceId],
+          });
+
+          queryClient.invalidateQueries({
+            queryKey: ["recent-changes", spaceId],
+          });
+          break;
+        }
+        case "verificationUpdated":
+          queryClient.invalidateQueries({
+            queryKey: ["page-verification-info", data.pageId],
+          });
+          break;
+        case "spaceArchiveUpdated":
+          applySpaceArchiveChange(
+            queryClient,
+            data.spaceId,
+            data.archivedAt,
+            data.archivedBy ?? null,
+          );
+          break;
+        case "spaceDeleted": {
+          const slug = queryClient
+            .getQueriesData<ISpace>({ queryKey: ["space"] })
+            .find(([, cached]) => cached?.id === data.spaceId)?.[1]?.slug;
+          // this tab's own delete navigates and shows its toast itself
+          const deletingHere =
+            queryClient.isMutating({
+              mutationKey: DELETE_SPACE_MUTATION_KEY,
+              predicate: (mutation) =>
+                (mutation.state.variables as Partial<ISpace>)?.id ===
+                data.spaceId,
+            }) > 0;
+          applySpaceRemoval(queryClient, data.spaceId);
+          if (
+            !deletingHere &&
+            slug &&
+            isInsideSpace(window.location.pathname, slug)
+          ) {
+            navigateRef.current(APP_ROUTE.HOME);
+            notifications.show({
+              message: tRef.current("This space was deleted"),
+            });
+          }
+          break;
+        }
       }
     });
   }, [queryClient, socket]);

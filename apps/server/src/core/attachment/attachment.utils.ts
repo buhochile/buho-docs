@@ -1,19 +1,27 @@
 import { MultipartFile } from '@fastify/multipart';
-import { randomBytes } from 'crypto';
-import { sanitize } from 'sanitize-filename-ts';
 import * as path from 'path';
-import { AttachmentType } from './attachment.constants';
+import { AttachmentType, DiagramType } from './attachment.constants';
+import { bufferMultipartFile, sanitizeFileName } from '../../common/helpers';
+import { getMimeType } from '../../common/helpers';
 
 export interface PreparedFile {
-  buffer: Buffer;
+  buffer?: Buffer;
   fileName: string;
   fileSize: number;
   fileExtension: string;
   mimeType: string;
+  multiPartFile?: MultipartFile;
+}
+
+export function diagramFileName(name: string, type: DiagramType): string | null {
+  const stem = sanitizeFileName(name.trim(), { preserveSpaces: true });
+  const fileName = `${stem}.${type}.svg`;
+  return stem && Buffer.byteLength(fileName) <= 255 ? fileName : null;
 }
 
 export async function prepareFile(
   filePromise: Promise<MultipartFile>,
+  options: { skipBuffer?: boolean; preserveSpaces?: boolean } = {},
 ): Promise<PreparedFile> {
   const file = await filePromise;
 
@@ -22,12 +30,18 @@ export async function prepareFile(
   }
 
   try {
-    const rand = randomBytes(8).toString('hex');
+    let buffer: Buffer | undefined;
+    let fileSize = 0;
 
-    const buffer = await file.toBuffer();
-    const sanitizedFilename = sanitize(file.filename).replace(/ /g, '_');
+    if (!options.skipBuffer) {
+      buffer = await bufferMultipartFile(file);
+      fileSize = buffer.length;
+    }
+
+    const sanitizedFilename = sanitizeFileName(file.filename, {
+      preserveSpaces: options.preserveSpaces,
+    });
     const fileName = sanitizedFilename.slice(0, 255);
-    const fileSize = buffer.length;
     const fileExtension = path.extname(file.filename).toLowerCase();
 
     return {
@@ -35,7 +49,8 @@ export async function prepareFile(
       fileName,
       fileSize,
       fileExtension,
-      mimeType: file.mimetype,
+      mimeType: getMimeType(file.filename),
+      multiPartFile: file,
     };
   } catch (error) {
     throw error;
@@ -58,12 +73,14 @@ export function getAttachmentFolderPath(
   switch (type) {
     case AttachmentType.Avatar:
       return `${workspaceId}/avatars`;
-    case AttachmentType.WorkspaceLogo:
-      return `${workspaceId}/workspace-logo`;
-    case AttachmentType.SpaceLogo:
+    case AttachmentType.WorkspaceIcon:
+      return `${workspaceId}/workspace-logos`;
+    case AttachmentType.SpaceIcon:
       return `${workspaceId}/space-logos`;
     case AttachmentType.File:
       return `${workspaceId}/files`;
+    case AttachmentType.Chat:
+      return `${workspaceId}/chat-files`;
     default:
       return `${workspaceId}/files`;
   }

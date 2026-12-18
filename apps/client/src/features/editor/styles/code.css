@@ -10,6 +10,7 @@
     margin: 4px;
     font-family: "JetBrainsMono", var(--mantine-font-family-monospace);
     border-radius: var(--mantine-radius-default);
+    tab-size: 4;
 
     @mixin light {
       background-color: var(--mantine-color-gray-0);
@@ -25,14 +26,14 @@
       color: inherit;
       padding: 0;
       background: none;
-      font-size: inherit;
+      font-size: var(--mantine-font-size-sm);
     }
 
     /* Code styling */
     .hljs-comment,
     .hljs-quote {
       color: light-dark(
-        var(--mantine-color-gray-5),
+        var(--mantine-color-gray-6),
         var(--mantine-color-dark-2)
       );
     }
@@ -102,13 +103,13 @@
     margin: 0;
 
     @mixin where-light {
-      background-color: var(--code-bg, var(--mantine-color-gray-1));
-      color: var(--mantine-color-black);
+      background-color: var(--mantine-color-gray-1);
+      color: inherit;
     }
 
     @mixin where-dark {
-      background-color: var(--mantine-color-dark-8);
-      color: var(--mantine-color-gray-4);
+      background-color: var(--mantine-color-dark-5) !important;
+      color: inherit;
     }
   }
 }
