@@ -167,10 +167,8 @@ Not covered by the rehearsal, still open:
 
 - **Signing in and using the app.** Nobody logged in, so editing, live collaboration through the load balancer,
   search, comments and permissions are untested on the new version.
-- **The real `APP_SECRET`.** The rehearsal used a throwaway one (an attempt to reuse the production secrets was
-  blocked, correctly). Whether the production value meets the new 32-character minimum is unchecked. Dan can check
-  its length himself with `aws ssm get-parameter --name /buho-docs/prod/APP_SECRET --with-decryption` and counting
-  the characters without pasting it anywhere; the app refuses to start if it is shorter.
+- **The real `APP_SECRET`: checked.** The rehearsal used a throwaway one, but Dan checked the production value on
+  2026-12-18: 44 characters, above the new 32-character minimum.
 - **S3 uploads, mail and the real ElastiCache and ALB.** The rehearsal used local storage, no mail and a Redis
   container.
 - **Edits made since the cutover**, and behaviour under real load.
